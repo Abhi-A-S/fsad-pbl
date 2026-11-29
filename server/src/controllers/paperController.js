@@ -7,6 +7,16 @@ import {
 } from '../services/metadataEnrichmentService.js';
 import { Paper } from '../models/Paper.js';
 import { Collection } from '../models/Collection.js';
+import { PaperEmbedding } from '../models/PaperEmbedding.js';
+import { config } from '../config/env.js';
+import {
+  TEMPLATE_VERSION,
+  EmbeddingError,
+  embedQuery,
+  preparePaperEmbeddingContent,
+  sanitizeErrorMessage,
+} from '../services/embeddingService.js';
+import { enqueuePaperEmbedding } from '../services/embeddingQueueService.js';
 
 /**
  * Controller to look up paper metadata by DOI from Crossref (primary)
@@ -268,6 +278,18 @@ export async function createPaper(req, res, next) {
 
     await paper.save();
 
+    // Non-blocking embedding queue record creation; failures must never break paper creation
+    try {
+      await enqueuePaperEmbedding(paper);
+    } catch (enqueueError) {
+      console.warn(
+        `Embedding enqueue failed after paper creation (${paper._id}): ${sanitizeErrorMessage(
+          enqueueError?.message || 'Unknown error',
+          config.geminiApiKey
+        )}`
+      );
+    }
+
     return res.status(201).json({
       paper,
     });
@@ -389,6 +411,19 @@ export async function updatePaper(req, res, next) {
 
     await paper.save();
 
+    // Recompute content hash and invalidate stale embeddings if relevant content changed;
+    // unchanged completed embeddings are preserved and enqueue failures never fail updates.
+    try {
+      await enqueuePaperEmbedding(paper);
+    } catch (enqueueError) {
+      console.warn(
+        `Embedding enqueue failed after paper update (${paper._id}): ${sanitizeErrorMessage(
+          enqueueError?.message || 'Unknown error',
+          config.geminiApiKey
+        )}`
+      );
+    }
+
     return res.status(200).json({
       paper,
     });
@@ -471,7 +506,18 @@ export async function deletePaper(req, res, next) {
       throw new Error('Collection cleanup was unacknowledged by the database');
     }
 
-    // 3. Delete the paper document
+    // 3. Delete matching embedding records before removing the Paper document.
+    // If embedding cleanup fails, the Paper remains intact so deletion can be safely retried.
+    const embeddingCleanup = await PaperEmbedding.deleteMany({
+      owner: req.user._id,
+      paper: id,
+    });
+
+    if (embeddingCleanup && embeddingCleanup.acknowledged === false) {
+      throw new Error('Embedding cleanup was unacknowledged by the database');
+    }
+
+    // 4. Delete the paper document
     await Paper.deleteOne({
       _id: id,
       owner: req.user._id,
@@ -646,6 +692,485 @@ export async function searchPapers(req, res, next) {
         limit,
         total,
         totalPages,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+const MIN_SEMANTIC_QUERY_LENGTH = 2;
+
+/**
+ * Computes cosine similarity dot product for L2-normalized vectors.
+ *
+ * @param {number[]} a
+ * @param {number[]} b
+ * @returns {number}
+ */
+function computeCosineSimilarity(a, b) {
+  let dot = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+  }
+  if (!Number.isFinite(dot)) return 0;
+  return Math.max(-1, Math.min(1, dot));
+}
+
+/**
+ * Maps internal EmbeddingError classifications to safe, non-sensitive HTTP responses.
+ * Never exposes API keys, vectors, or internal error stack details.
+ *
+ * @param {EmbeddingError} error
+ * @returns {{ status: number, body: { error: { message: string, code: string } } }}
+ */
+function mapSemanticSearchError(error) {
+  if (error.isConfigError || error.code === 'CONFIG_ERROR') {
+    return {
+      status: 503,
+      body: {
+        error: {
+          message: 'Semantic search is temporarily unavailable due to embedding service configuration.',
+          code: 'EMBEDDING_CONFIG_ERROR',
+        },
+      },
+    };
+  }
+  if (error.isDailyQuota || error.code === 'DAILY_QUOTA_EXHAUSTED') {
+    return {
+      status: 429,
+      body: {
+        error: {
+          message:
+            'Semantic search is temporarily paused because the daily free-tier embedding quota has been reached. Please try again later or use keyword search.',
+          code: 'EMBEDDING_QUOTA_EXHAUSTED',
+        },
+      },
+    };
+  }
+  if (error.code === 'RATE_LIMITED') {
+    return {
+      status: 429,
+      body: {
+        error: {
+          message: 'Embedding service rate limit exceeded. Please try again shortly.',
+          code: 'EMBEDDING_RATE_LIMITED',
+        },
+      },
+    };
+  }
+  if (error.code === 'TIMEOUT') {
+    return {
+      status: 504,
+      body: {
+        error: {
+          message: 'Semantic search timed out while generating the query embedding.',
+          code: 'EMBEDDING_TIMEOUT',
+        },
+      },
+    };
+  }
+  if (error.isPermanent && error.statusCode === 400) {
+    return {
+      status: 400,
+      body: {
+        error: {
+          message: 'Invalid semantic search query.',
+          code: 'EMBEDDING_INVALID_REQUEST',
+        },
+      },
+    };
+  }
+  return {
+    status: 502,
+    body: {
+      error: {
+        message: 'Semantic search is temporarily unavailable due to an upstream embedding service error.',
+        code: 'EMBEDDING_UPSTREAM_ERROR',
+      },
+    },
+  };
+}
+
+/**
+ * Controller for semantic search across the authenticated user's library.
+ * GET /api/papers/search/semantic?q=...&page=1&limit=10
+ */
+export async function semanticSearchPapers(req, res, next) {
+  try {
+    const { q } = req.query;
+
+    if (!q || typeof q !== 'string' || !q.trim()) {
+      return res.status(400).json({
+        error: {
+          message: 'Search query parameter "q" is required',
+        },
+      });
+    }
+
+    const normalizedQuery = q.trim().replace(/\s+/g, ' ');
+    if (normalizedQuery.length < MIN_SEMANTIC_QUERY_LENGTH) {
+      return res.status(400).json({
+        error: {
+          message: `Semantic search query must be at least ${MIN_SEMANTIC_QUERY_LENGTH} characters`,
+        },
+      });
+    }
+    if (normalizedQuery.length > MAX_SEARCH_QUERY_LENGTH) {
+      return res.status(400).json({
+        error: {
+          message: `Search query cannot exceed ${MAX_SEARCH_QUERY_LENGTH} characters`,
+        },
+      });
+    }
+
+    let page = 1;
+    let limit = 10;
+
+    if (req.query.page !== undefined) {
+      const parsedPage = Number(req.query.page);
+      if (!Number.isInteger(parsedPage) || parsedPage < 1) {
+        return res.status(400).json({
+          error: {
+            message: 'Page parameter must be a positive integer greater than or equal to 1',
+          },
+        });
+      }
+      page = parsedPage;
+    }
+
+    if (req.query.limit !== undefined) {
+      const parsedLimit = Number(req.query.limit);
+      if (!Number.isInteger(parsedLimit) || parsedLimit < 1) {
+        return res.status(400).json({
+          error: {
+            message: 'Limit parameter must be a positive integer greater than or equal to 1',
+          },
+        });
+      }
+      if (parsedLimit > 50) {
+        return res.status(400).json({
+          error: {
+            message: 'Limit parameter cannot exceed 50 items per page',
+          },
+        });
+      }
+      limit = parsedLimit;
+    }
+
+    const [candidates, totalPapers] = await Promise.all([
+      PaperEmbedding.find({
+        owner: req.user._id,
+        status: 'completed',
+        provider: config.embeddingProvider,
+        model: config.embeddingModel,
+        dimensions: config.embeddingDimensions,
+      })
+        .select('paper vector contentHash contentVersion')
+        .lean(),
+      Paper.countDocuments({ owner: req.user._id }),
+    ]);
+
+    if (candidates.length === 0) {
+      return res.status(200).json({
+        papers: [],
+        pagination: { page, limit, total: 0, totalPages: 0 },
+        meta: {
+          libraryState: totalPapers === 0 ? 'empty_library' : 'no_usable_embeddings',
+          totalPapers,
+          usableEmbeddings: 0,
+        },
+      });
+    }
+
+    const candidatePaperIds = candidates.map((c) => c.paper);
+    const ownedPapers = await Paper.find({
+      _id: { $in: candidatePaperIds },
+      owner: req.user._id,
+    });
+    const paperMap = new Map(ownedPapers.map((p) => [p._id.toString(), p]));
+
+    const validCandidates = [];
+    for (const candidate of candidates) {
+      const paperDoc = paperMap.get(candidate.paper?.toString());
+      if (!paperDoc) continue;
+      if (!Array.isArray(candidate.vector) || candidate.vector.length !== config.embeddingDimensions) {
+        continue;
+      }
+
+      const expected = preparePaperEmbeddingContent(paperDoc, TEMPLATE_VERSION);
+      if (
+        candidate.contentHash !== expected.contentHash ||
+        candidate.contentVersion !== TEMPLATE_VERSION
+      ) {
+        continue;
+      }
+
+      validCandidates.push({ paperDoc, vector: candidate.vector });
+    }
+
+    if (validCandidates.length === 0) {
+      return res.status(200).json({
+        papers: [],
+        pagination: { page, limit, total: 0, totalPages: 0 },
+        meta: {
+          libraryState: totalPapers === 0 ? 'empty_library' : 'no_usable_embeddings',
+          totalPapers,
+          usableEmbeddings: 0,
+        },
+      });
+    }
+
+    let queryResult;
+    try {
+      queryResult = await embedQuery(normalizedQuery);
+    } catch (err) {
+      if (err instanceof EmbeddingError) {
+        const mapped = mapSemanticSearchError(err);
+        return res.status(mapped.status).json(mapped.body);
+      }
+      throw err;
+    }
+
+    const queryVector = queryResult.vector;
+    const scored = validCandidates.map(({ paperDoc, vector }) => {
+      const similarityScore = computeCosineSimilarity(queryVector, vector);
+      return {
+        paperDoc,
+        similarityScore,
+      };
+    });
+
+    scored.sort((a, b) => {
+      if (b.similarityScore !== a.similarityScore) {
+        return b.similarityScore - a.similarityScore;
+      }
+      const timeDiff =
+        new Date(b.paperDoc.createdAt).getTime() - new Date(a.paperDoc.createdAt).getTime();
+      if (timeDiff !== 0) return timeDiff;
+      return b.paperDoc._id.toString().localeCompare(a.paperDoc._id.toString());
+    });
+
+    const total = scored.length;
+    const totalPages = Math.ceil(total / limit);
+    const skip = (page - 1) * limit;
+    const sliced = scored.slice(skip, skip + limit).map(({ paperDoc, similarityScore }) => ({
+      ...paperDoc.toJSON(),
+      similarityScore,
+    }));
+
+    return res.status(200).json({
+      papers: sliced,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages,
+      },
+      meta: {
+        libraryState: 'ready',
+        totalPapers,
+        usableEmbeddings: total,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Controller to manually retry or enqueue embedding generation for an owned paper.
+ * Owner-only authorization (no admin role or RBAC).
+ * POST /api/papers/:id/embedding/retry
+ */
+export async function retryPaperEmbedding(req, res, next) {
+  try {
+    const { id } = req.params;
+
+    if (!id || typeof id !== 'string' || !/^[0-9a-fA-F]{24}$/.test(id) || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        error: {
+          message: 'Invalid paper ID format',
+        },
+      });
+    }
+
+    const paper = await Paper.findOne({
+      _id: id,
+      owner: req.user._id,
+    });
+
+    if (!paper) {
+      return res.status(404).json({
+        error: {
+          message: 'Paper not found',
+        },
+      });
+    }
+
+    const now = new Date();
+    const { contentVersion, contentHash } = preparePaperEmbeddingContent(paper, TEMPLATE_VERSION);
+    const filter = {
+      owner: req.user._id,
+      paper: paper._id,
+      provider: config.embeddingProvider,
+      model: config.embeddingModel,
+      dimensions: config.embeddingDimensions,
+    };
+
+    const existing = await PaperEmbedding.findOne(filter).select(
+      '_id status contentHash contentVersion'
+    );
+
+    if (!existing) {
+      await enqueuePaperEmbedding(paper, { now });
+      return res.status(202).json({
+        embedding: {
+          status: 'pending',
+          action: 'enqueued',
+          paperId: paper._id.toString(),
+        },
+      });
+    }
+
+    if (existing.status === 'processing') {
+      return res.status(200).json({
+        embedding: {
+          status: 'processing',
+          action: 'already_processing',
+          paperId: paper._id.toString(),
+        },
+      });
+    }
+
+    if (existing.status === 'failed' || existing.status === 'outdated') {
+      const updateRes = await PaperEmbedding.updateOne(
+        {
+          _id: existing._id,
+          status: { $in: ['failed', 'outdated'] },
+        },
+        {
+          $set: {
+            status: 'pending',
+            contentVersion,
+            contentHash,
+            attemptCount: 0,
+            nextAttemptAt: now,
+            lastError: null,
+            lockToken: null,
+            lockedAt: null,
+            lockedUntil: null,
+          },
+          $unset: {
+            vector: 1,
+          },
+        }
+      );
+
+      if (updateRes.matchedCount === 1) {
+        return res.status(202).json({
+          embedding: {
+            status: 'pending',
+            action: 'retried',
+            paperId: paper._id.toString(),
+          },
+        });
+      }
+    } else if (existing.status === 'pending') {
+      const updateRes = await PaperEmbedding.updateOne(
+        {
+          _id: existing._id,
+          status: 'pending',
+          contentHash: existing.contentHash,
+          contentVersion: existing.contentVersion,
+        },
+        {
+          $set: {
+            contentVersion,
+            contentHash,
+            attemptCount: 0,
+            nextAttemptAt: now,
+            lastError: null,
+          },
+          $unset: {
+            vector: 1,
+          },
+        }
+      );
+
+      if (updateRes.matchedCount === 1) {
+        return res.status(202).json({
+          embedding: {
+            status: 'pending',
+            action: 'already_pending',
+            paperId: paper._id.toString(),
+          },
+        });
+      }
+    } else if (existing.status === 'completed') {
+      if (existing.contentHash === contentHash && existing.contentVersion === contentVersion) {
+        return res.status(200).json({
+          embedding: {
+            status: 'completed',
+            action: 'already_completed',
+            paperId: paper._id.toString(),
+          },
+        });
+      }
+
+      const updateRes = await PaperEmbedding.updateOne(
+        {
+          _id: existing._id,
+          status: 'completed',
+          contentHash: existing.contentHash,
+          contentVersion: existing.contentVersion,
+        },
+        {
+          $set: {
+            status: 'pending',
+            contentVersion,
+            contentHash,
+            attemptCount: 0,
+            nextAttemptAt: now,
+            lastError: null,
+            lockToken: null,
+            lockedAt: null,
+            lockedUntil: null,
+          },
+          $unset: {
+            vector: 1,
+          },
+        }
+      );
+
+      if (updateRes.matchedCount === 1) {
+        return res.status(202).json({
+          embedding: {
+            status: 'pending',
+            action: 'requeued_stale',
+            paperId: paper._id.toString(),
+          },
+        });
+      }
+    }
+
+    // Concurrent worker transition occurred between read and conditional update
+    const latest = await PaperEmbedding.findOne(filter).select('status');
+    if (latest?.status === 'processing') {
+      return res.status(200).json({
+        embedding: {
+          status: 'processing',
+          action: 'already_processing',
+          paperId: paper._id.toString(),
+        },
+      });
+    }
+
+    return res.status(202).json({
+      embedding: {
+        status: latest?.status || 'pending',
+        action: 'retried',
+        paperId: paper._id.toString(),
       },
     });
   } catch (error) {

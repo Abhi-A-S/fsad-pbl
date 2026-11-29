@@ -3,6 +3,8 @@ import { authenticate } from '../middleware/auth.js';
 import {
   lookupPaperByDoi,
   searchPapers,
+  semanticSearchPapers,
+  retryPaperEmbedding,
   createPaper,
   listPapers,
   getPaperEnrichmentSuggestions,
@@ -28,6 +30,13 @@ router.get('/lookup', authenticate, lookupPaperByDoi);
 router.get('/search', authenticate, searchPapers);
 
 /**
+ * @route   GET /api/papers/search/semantic
+ * @desc    Semantic similarity search across authenticated user's embedded papers
+ * @access  Private (Authenticated users only)
+ */
+router.get('/search/semantic', authenticate, semanticSearchPapers);
+
+/**
  * @route   GET /api/papers
  * @desc    List papers belonging to the authenticated user with pagination
  * @access  Private (Authenticated users only)
@@ -40,6 +49,13 @@ router.get('/', authenticate, listPapers);
  * @access  Private (Authenticated users only)
  */
 router.get('/:id/enrich-suggestions', authenticate, getPaperEnrichmentSuggestions);
+
+/**
+ * @route   POST /api/papers/:id/embedding/retry
+ * @desc    Manually retry or enqueue embedding generation for an owned paper
+ * @access  Private (Authenticated paper owner only)
+ */
+router.post('/:id/embedding/retry', authenticate, retryPaperEmbedding);
 
 /**
  * @route   GET /api/papers/:id

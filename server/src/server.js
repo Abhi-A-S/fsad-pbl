@@ -1,65 +1,187 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import app from './app.js';
 import { config } from './config/env.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
+import { createEmbeddingWorker, DEFAULT_SHUTDOWN_TIMEOUT_MS } from './workers/embeddingWorker.js';
 
-let server;
-let isShuttingDown = false;
+/**
+ * Creates a controllable server runtime managing database, HTTP listener,
+ * optional background embedding worker, and strict graceful shutdown.
+ *
+ * @param {object} [options]
+ * @returns {{ start: Function, shutdown: Function, getState: Function }}
+ */
+export function createServerRuntime(options = {}) {
+  const deps = {
+    app: options.app || app,
+    config: options.config || config,
+    connectDatabase: options.connectDatabase || connectDatabase,
+    disconnectDatabase: options.disconnectDatabase || disconnectDatabase,
+    createEmbeddingWorker: options.createEmbeddingWorker || createEmbeddingWorker,
+    exit: options.exit || ((code) => process.exit(code)),
+    logger: options.logger || {
+      info: console.log,
+      warn: console.warn,
+      error: console.error,
+    },
+    shutdownTimeoutMs: options.shutdownTimeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT_MS,
+  };
 
-async function shutdown(signal) {
-  if (isShuttingDown) {
-    return;
-  }
-  isShuttingDown = true;
-  console.log(`\nReceived ${signal}. Starting graceful shutdown...`);
+  let server = null;
+  let embeddingWorker = null;
+  let isShuttingDown = false;
+  let shutdownPromise = null;
 
-  // Stop accepting new HTTP requests
-  if (server) {
+  async function closeHttpServer() {
+    if (!server) return;
+    const activeServer = server;
+    server = null;
     await new Promise((resolve) => {
-      server.close((err) => {
+      activeServer.close((err) => {
         if (err) {
-          console.error('Error closing HTTP server:', err.message);
+          deps.logger.error('Error closing HTTP server:', err.message);
         } else {
-          console.log('HTTP server closed.');
+          deps.logger.info('HTTP server closed.');
         }
         resolve();
       });
     });
   }
 
-  // Close MongoDB connection
-  try {
-    await disconnectDatabase();
-  } catch (err) {
-    console.error('Error disconnecting MongoDB:', err.message);
+  async function shutdown(signal = 'SIGTERM') {
+    if (isShuttingDown) {
+      return shutdownPromise;
+    }
+    isShuttingDown = true;
+
+    shutdownPromise = (async () => {
+      deps.logger.info(`\nReceived ${signal}. Starting graceful shutdown...`);
+
+      // 1. Stop accepting new HTTP requests
+      await closeHttpServer();
+
+      // 2. Stop background embedding worker and await active operations
+      if (embeddingWorker) {
+        const stopResult = await embeddingWorker.stop({ timeoutMs: deps.shutdownTimeoutMs });
+        if (stopResult?.timedOut) {
+          deps.logger.error(
+            `Incomplete shutdown: embedding worker timed out after ${deps.shutdownTimeoutMs}ms with ${stopResult.activeCount} active operation(s). Skipping MongoDB disconnect.`
+          );
+          deps.exit(1);
+          return { exitedWith: 1, timedOut: true };
+        }
+        embeddingWorker = null;
+      }
+
+      // 3. Only after successful worker shutdown, disconnect MongoDB
+      try {
+        await deps.disconnectDatabase();
+      } catch (err) {
+        deps.logger.error('Error disconnecting MongoDB:', err.message);
+        deps.exit(1);
+        return { exitedWith: 1, timedOut: false };
+      }
+
+      deps.logger.info('Graceful shutdown complete.');
+      deps.exit(0);
+      return { exitedWith: 0, timedOut: false };
+    })();
+
+    return shutdownPromise;
   }
 
-  console.log('Graceful shutdown complete.');
-  process.exit(0);
-}
+  async function start() {
+    // 1. Connect to MongoDB first
+    try {
+      await deps.connectDatabase();
+    } catch (error) {
+      deps.logger.error(
+        'Application startup failed due to database connection error:',
+        error.message
+      );
+      deps.exit(1);
+      return { started: false, reason: 'database_error' };
+    }
 
-// Register process signal handlers for graceful shutdown
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+    // 2. Start HTTP listener
+    try {
+      await new Promise((resolve, reject) => {
+        const listener = deps.app.listen(deps.config.port, () => {
+          server = listener;
+          deps.logger.info(
+            `Server running in ${deps.config.env} mode on port ${deps.config.port}`
+          );
+          resolve();
+        });
 
-async function startServer() {
-  try {
-    // Connect to database before starting HTTP listener
-    await connectDatabase();
+        listener.on('error', (err) => {
+          deps.logger.error('Server startup error:', err.message);
+          reject(err);
+        });
+      });
+    } catch {
+      try {
+        await deps.disconnectDatabase();
+      } catch {}
+      deps.exit(1);
+      return { started: false, reason: 'http_error' };
+    }
 
-    server = app.listen(config.port, () => {
-      console.log(`Server running in ${config.env} mode on port ${config.port}`);
-    });
+    // 3. Conditionally create and start background embedding worker
+    if (deps.config.embeddingWorkerEnabled === true) {
+      try {
+        embeddingWorker = deps.createEmbeddingWorker({
+          enabled: deps.config.embeddingWorkerEnabled,
+          pollIntervalMs: deps.config.embeddingWorkerPollMs,
+          reconcileIntervalMs: deps.config.embeddingWorkerReconcileMs,
+          concurrency: deps.config.embeddingWorkerConcurrency,
+        });
+        await embeddingWorker.start();
+      } catch (workerError) {
+        deps.logger.error(
+          'Background embedding worker startup failed:',
+          workerError?.message || 'Unknown worker error'
+        );
+        embeddingWorker = null;
+        await closeHttpServer();
+        try {
+          await deps.disconnectDatabase();
+        } catch {}
+        deps.exit(1);
+        return { started: false, reason: 'worker_error' };
+      }
+    } else {
+      deps.logger.info('Background embedding worker is disabled.');
+    }
 
-    server.on('error', (err) => {
-      console.error('Server startup error:', err.message);
-      process.exit(1);
-    });
-  } catch (error) {
-    console.error('Application startup failed due to database connection error:', error.message);
-    process.exit(1);
+    return { started: true };
   }
+
+  function getState() {
+    return {
+      hasServer: Boolean(server),
+      hasWorker: Boolean(embeddingWorker),
+      isShuttingDown,
+    };
+  }
+
+  return {
+    start,
+    shutdown,
+    getState,
+  };
 }
 
-startServer();
+const isMainModule =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMainModule) {
+  const runtime = createServerRuntime();
+  process.on('SIGINT', () => runtime.shutdown('SIGINT'));
+  process.on('SIGTERM', () => runtime.shutdown('SIGTERM'));
+  runtime.start();
+}
 
 export default app;
