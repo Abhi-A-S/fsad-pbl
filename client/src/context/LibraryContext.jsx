@@ -25,6 +25,7 @@ export function LibraryProvider({ children }) {
   const [collectionsError, setCollectionsError] = useState(null);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchMeta, setSearchMeta] = useState(null);
 
   // Clean up any legacy localStorage mock datasets
   useEffect(() => {
@@ -37,10 +38,11 @@ export function LibraryProvider({ children }) {
    * Supports pagination and search queries.
    */
   const fetchPapers = useCallback(
-    async ({ page = 1, limit = 10, search = '' } = {}) => {
+    async ({ page = 1, limit = 10, search = '', mode = 'keyword' } = {}) => {
       if (!user) {
         setPapers([]);
         setPagination({ page: 1, limit: 10, total: 0, totalPages: 0 });
+        setSearchMeta(null);
         return;
       }
 
@@ -51,10 +53,15 @@ export function LibraryProvider({ children }) {
         let result;
         const trimmedSearch = typeof search === 'string' ? search.trim() : '';
 
-        if (trimmedSearch) {
+        if (trimmedSearch && mode === 'semantic') {
+          result = await paperApi.semanticSearchPapers({ q: trimmedSearch, page, limit });
+          setSearchMeta(result.meta || null);
+        } else if (trimmedSearch) {
           result = await paperApi.searchPapers({ q: trimmedSearch, page, limit });
+          setSearchMeta(null);
         } else {
           result = await paperApi.getPapers({ page, limit });
+          setSearchMeta(null);
         }
 
         setPapers(result.papers || []);
@@ -72,6 +79,11 @@ export function LibraryProvider({ children }) {
       } catch (err) {
         const message = err.message || 'Failed to load papers from library';
         setPapersError(message);
+        if (mode === 'semantic') {
+          setPapers([]);
+          setPagination({ page: 1, limit, total: 0, totalPages: 0 });
+          setSearchMeta(null);
+        }
         throw err;
       } finally {
         setPapersLoading(false);
@@ -265,6 +277,7 @@ export function LibraryProvider({ children }) {
         papersLoading,
         papersError,
         pagination,
+        searchMeta,
         searchQuery,
         setSearchQuery,
         fetchPapers,

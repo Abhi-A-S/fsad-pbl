@@ -6,6 +6,7 @@ import mongoose from 'mongoose';
 import app from '../../src/app.js';
 import { User } from '../../src/models/User.js';
 import { Paper } from '../../src/models/Paper.js';
+import { PaperEmbedding } from '../../src/models/PaperEmbedding.js';
 import { generateToken } from '../../src/utils/token.js';
 import { config } from '../../src/config/env.js';
 
@@ -77,6 +78,7 @@ describe('GET /api/papers/:id Integration Tests', () => {
     await setupDatabaseConnection();
     await User.syncIndexes();
     await Paper.syncIndexes();
+    await PaperEmbedding.syncIndexes();
 
     testUser1 = await User.create({
       email: 'owner1@researchforge.org',
@@ -112,6 +114,7 @@ describe('GET /api/papers/:id Integration Tests', () => {
 
   beforeEach(async () => {
     await Paper.deleteMany({});
+    await PaperEmbedding.deleteMany({});
   });
 
   describe('Authentication Enforcement', () => {
@@ -268,6 +271,162 @@ describe('GET /api/papers/:id Integration Tests', () => {
       assert.strictEqual(res.status, 400);
       const body = await res.json();
       assert.ok(body.error?.message?.includes('The "doi" query parameter is required'));
+    });
+  });
+
+  describe('Sanitized Embedding Status Retrieval', () => {
+    const createEmbeddingDoc = async (paper, overrides = {}) => {
+      const status = overrides.status || 'pending';
+      const dimensions = overrides.dimensions ?? config.embeddingDimensions;
+      const base = {
+        owner: overrides.owner || paper.owner,
+        paper: paper._id,
+        provider: overrides.provider || config.embeddingProvider,
+        model: overrides.model || config.embeddingModel,
+        dimensions,
+        contentVersion: 'v1',
+        contentHash: 'abc123hash',
+        status,
+        attemptCount: 2,
+        nextAttemptAt: new Date(),
+        lockToken: status === 'processing' ? 'secret-lock-token' : null,
+        lockedAt: status === 'processing' ? new Date() : null,
+        lockedUntil: status === 'processing' ? new Date(Date.now() + 60000) : null,
+        lastError: status === 'failed' ? 'Internal API key sk-secret failure' : null,
+        ...overrides,
+      };
+
+      if (status === 'completed' && !base.vector) {
+        base.vector = Array.from({ length: dimensions }, (_, i) => (i === 0 ? 1 : 0));
+      }
+
+      return PaperEmbedding.create(base);
+    };
+
+    it('returns embedding: null when no matching PaperEmbedding record exists', async () => {
+      const paper = await Paper.create({
+        title: 'Paper Without Embedding',
+        authors: ['Author One'],
+        owner: testUser1._id,
+      });
+
+      const res = await fetch(`${baseUrl}/api/papers/${paper._id.toString()}`, {
+        headers: { Cookie: authCookie1 },
+      });
+
+      assert.strictEqual(res.status, 200);
+      const body = await res.json();
+      assert.strictEqual(body.paper.id, paper._id.toString());
+      assert.strictEqual(body.paper.embedding, null);
+    });
+
+    for (const status of ['completed', 'pending', 'processing', 'failed', 'outdated']) {
+      it(`returns sanitized embedding status "${status}" with only status and updatedAt`, async () => {
+        const paper = await Paper.create({
+          title: `Paper (${status})`,
+          authors: ['Author One'],
+          owner: testUser1._id,
+        });
+
+        await createEmbeddingDoc(paper, { status });
+
+        const res = await fetch(`${baseUrl}/api/papers/${paper._id.toString()}`, {
+          headers: { Cookie: authCookie1 },
+        });
+
+        assert.strictEqual(res.status, 200);
+        const body = await res.json();
+        assert.ok(body.paper.embedding, 'embedding object should be present');
+        assert.deepStrictEqual(Object.keys(body.paper.embedding).sort(), ['status', 'updatedAt']);
+        assert.strictEqual(body.paper.embedding.status, status);
+        assert.ok(!Number.isNaN(Date.parse(body.paper.embedding.updatedAt)));
+
+        // Sanitization assertions
+        assert.strictEqual(body.paper.embedding.vector, undefined);
+        assert.strictEqual(body.paper.embedding.contentHash, undefined);
+        assert.strictEqual(body.paper.embedding.contentVersion, undefined);
+        assert.strictEqual(body.paper.embedding.lockToken, undefined);
+        assert.strictEqual(body.paper.embedding.lastError, undefined);
+        assert.strictEqual(body.paper.embedding.attemptCount, undefined);
+      });
+    }
+
+    it('does not expose embeddings belonging to another user', async () => {
+      const paper = await Paper.create({
+        title: 'Owner Isolation Paper',
+        authors: ['Owner One'],
+        owner: testUser1._id,
+      });
+
+      // Mismatched owner on PaperEmbedding
+      await createEmbeddingDoc(paper, {
+        owner: testUser2._id,
+        status: 'completed',
+      });
+
+      const res = await fetch(`${baseUrl}/api/papers/${paper._id.toString()}`, {
+        headers: { Cookie: authCookie1 },
+      });
+
+      assert.strictEqual(res.status, 200);
+      const body = await res.json();
+      assert.strictEqual(body.paper.embedding, null);
+    });
+
+    it('returns embedding: null when provider, model, or dimensions do not match active config', async () => {
+      const paper = await Paper.create({
+        title: 'Config Mismatch Paper',
+        authors: ['Owner One'],
+        owner: testUser1._id,
+      });
+
+      // Different model
+      await createEmbeddingDoc(paper, {
+        status: 'completed',
+        model: 'legacy-embedding-model',
+      });
+
+      // Different dimensions
+      await createEmbeddingDoc(paper, {
+        status: 'completed',
+        dimensions: config.embeddingDimensions === 768 ? 512 : 768,
+        vector: Array.from({ length: config.embeddingDimensions === 768 ? 512 : 768 }, () => 0.1),
+      });
+
+      const res = await fetch(`${baseUrl}/api/papers/${paper._id.toString()}`, {
+        headers: { Cookie: authCookie1 },
+      });
+
+      assert.strictEqual(res.status, 200);
+      const body = await res.json();
+      assert.strictEqual(body.paper.embedding, null);
+    });
+
+    it('remains compatible with POST /api/papers/:id/embedding/retry', async () => {
+      const paper = await Paper.create({
+        title: 'Retry Compatibility Paper',
+        authors: ['Owner One'],
+        abstract: 'Testing retry transition reflected in GET /api/papers/:id.',
+        owner: testUser1._id,
+      });
+
+      await createEmbeddingDoc(paper, { status: 'failed' });
+
+      const retryRes = await fetch(`${baseUrl}/api/papers/${paper._id.toString()}/embedding/retry`, {
+        method: 'POST',
+        headers: { Cookie: authCookie1 },
+      });
+      assert.strictEqual(retryRes.status, 202);
+      const retryBody = await retryRes.json();
+      assert.strictEqual(retryBody.embedding.status, 'pending');
+      assert.strictEqual(retryBody.embedding.action, 'retried');
+
+      const getRes = await fetch(`${baseUrl}/api/papers/${paper._id.toString()}`, {
+        headers: { Cookie: authCookie1 },
+      });
+      assert.strictEqual(getRes.status, 200);
+      const getBody = await getRes.json();
+      assert.strictEqual(getBody.paper.embedding.status, 'pending');
     });
   });
 });

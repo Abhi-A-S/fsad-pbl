@@ -79,6 +79,12 @@ export default function PaperDetailPage() {
   const [isApplying, setIsApplying] = useState(false);
   const [applyError, setApplyError] = useState(null);
 
+  // Semantic embedding status & retry state
+  const [embeddingState, setEmbeddingState] = useState(null);
+  const [retryingEmbedding, setRetryingEmbedding] = useState(false);
+  const [retrySuccess, setRetrySuccess] = useState(null);
+  const [retryError, setRetryError] = useState(null);
+
   // Request enrichment suggestions from OpenAlex (GET /api/papers/:id/enrich-suggestions)
   const handleStartEnrichment = async (openAlexId = null) => {
     if (!paper?.id || enrichLoading || isApplying) return;
@@ -189,6 +195,9 @@ export default function PaperDetailPage() {
         const result = await paperApi.getPaper(id);
         if (isMounted) {
           setPaper(result.paper);
+          setEmbeddingState(result.paper?.embedding || null);
+          setRetrySuccess(null);
+          setRetryError(null);
         }
       } catch (err) {
         if (isMounted) {
@@ -225,6 +234,39 @@ export default function PaperDetailPage() {
     } catch (err) {
       setDeleteError(err.message || 'Failed to delete publication from library.');
       setIsDeleting(false);
+    }
+  };
+
+  // Handle Manual Embedding Retry (POST /api/papers/:id/embedding/retry)
+  const handleRetryEmbedding = async () => {
+    if (!paper?.id || retryingEmbedding) return;
+
+    setRetryingEmbedding(true);
+    setRetryError(null);
+    setRetrySuccess(null);
+
+    try {
+      const result = await paperApi.retryPaperEmbedding(paper.id);
+      const updatedEmbedding = result?.embedding || null;
+      if (updatedEmbedding) {
+        setEmbeddingState(updatedEmbedding);
+      }
+
+      const actionMessages = {
+        retried: 'Embedding generation re-queued.',
+        enqueued: 'Embedding generation queued.',
+        requeued_stale: 'Stale embedding re-queued for regeneration.',
+        already_processing: 'Embedding generation is already in progress.',
+        already_pending: 'Embedding job is already queued.',
+        already_completed: 'Semantic embedding is already up to date.',
+      };
+      setRetrySuccess(
+        actionMessages[updatedEmbedding?.action] || 'Embedding status updated.'
+      );
+    } catch (err) {
+      setRetryError(err.message || 'Failed to retry embedding generation.');
+    } finally {
+      setRetryingEmbedding(false);
     }
   };
 
@@ -771,6 +813,128 @@ export default function PaperDetailPage() {
             )}
           </div>
         </div>
+
+        {/* Semantic Embedding Status & Manual Retry */}
+        {(() => {
+          const currentEmbedding = embeddingState ?? paper?.embedding ?? null;
+          const status = currentEmbedding?.status || null;
+          const canRetry = status === 'failed' || status === 'outdated';
+
+          const statusMeta = {
+            completed: {
+              label: 'Completed',
+              badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+              description: 'Semantic embedding is indexed and ready for semantic search.',
+            },
+            pending: {
+              label: 'Pending',
+              badgeClass: 'bg-stone-100 text-stone-700 border-stone-200',
+              description: 'Queued for semantic embedding generation.',
+            },
+            processing: {
+              label: 'Processing',
+              badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
+              description: 'Semantic embedding is currently being generated.',
+            },
+            failed: {
+              label: 'Failed',
+              badgeClass: 'bg-red-50 text-red-800 border-red-200',
+              description: 'Embedding generation failed. You can manually retry queueing this paper.',
+            },
+            outdated: {
+              label: 'Outdated',
+              badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+              description: 'Paper content changed since the last embedding was generated.',
+            },
+          };
+
+          const activeMeta = status ? statusMeta[status] : null;
+
+          return (
+            <section
+              aria-label="Semantic Embedding Status"
+              className="pt-4 border-t border-stone-100 space-y-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <h3 className="text-xs font-mono uppercase tracking-wider text-stone-400 font-semibold">
+                    Semantic Embedding
+                  </h3>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-mono font-medium ${
+                      activeMeta
+                        ? activeMeta.badgeClass
+                        : 'bg-stone-100 text-stone-600 border-stone-200'
+                    }`}
+                  >
+                    {activeMeta ? activeMeta.label : 'Status Unavailable'}
+                  </span>
+                </div>
+
+                {canRetry && (
+                  <button
+                    type="button"
+                    onClick={handleRetryEmbedding}
+                    disabled={retryingEmbedding}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-stone-900 hover:bg-stone-800 text-stone-100 rounded-md text-xs font-medium transition-colors disabled:opacity-50"
+                  >
+                    {retryingEmbedding ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Retrying...</span>
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span>Retry Embedding</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+
+              <p className="text-xs text-stone-500">
+                {activeMeta
+                  ? activeMeta.description
+                  : 'Embedding status is not included in the paper details response.'}
+              </p>
+
+              {retrySuccess && (
+                <div className="p-2.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md text-xs flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Check className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <span>{retrySuccess}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRetrySuccess(null)}
+                    className="text-emerald-700 hover:text-emerald-950 p-0.5"
+                    title="Dismiss embedding notification"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {retryError && (
+                <div className="p-2.5 bg-red-50 text-red-700 border border-red-200 rounded-md text-xs flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 text-red-600 shrink-0" />
+                    <span>{retryError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRetryError(null)}
+                    className="text-red-500 hover:text-red-700 p-0.5"
+                    title="Dismiss embedding error"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </section>
+          );
+        })()}
 
         {/* Actions & Links */}
         <div className="pt-6 border-t border-stone-200/80 flex flex-wrap items-center justify-between gap-4">

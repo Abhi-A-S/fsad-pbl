@@ -158,6 +158,21 @@ export const paperApi = {
   },
 
   /**
+   * Search papers in the authenticated user's library using semantic vector similarity.
+   * GET /api/papers/search/semantic?q=...&page=...&limit=...
+   * @param {{ q: string, page?: number, limit?: number }} params
+   * @returns {Promise<{ papers: any[], pagination: { page: number, limit: number, total: number, totalPages: number }, meta?: { libraryState: string, totalPapers: number, usableEmbeddings: number } }>}
+   */
+  async semanticSearchPapers({ q, page = 1, limit = 10 } = {}) {
+    return request(
+      `/api/papers/search/semantic?q=${encodeURIComponent(q)}&page=${page}&limit=${limit}`,
+      {
+        method: 'GET',
+      }
+    );
+  },
+
+  /**
    * Retrieve metadata enrichment suggestions from OpenAlex for an existing paper.
    * GET /api/papers/:id/enrich-suggestions(?openAlexId=...)
    * @param {string} id - Paper MongoDB ObjectId
@@ -194,6 +209,18 @@ export const paperApi = {
     return request(`/api/papers/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: updateData,
+    });
+  },
+
+  /**
+   * Manually retry or enqueue semantic embedding generation for an owned paper.
+   * POST /api/papers/:id/embedding/retry
+   * @param {string} id - Paper MongoDB ObjectId
+   * @returns {Promise<{ embedding: { status: string, action: string, paperId: string } }>}
+   */
+  async retryPaperEmbedding(id) {
+    return request(`/api/papers/${encodeURIComponent(id)}/embedding/retry`, {
+      method: 'POST',
     });
   },
 

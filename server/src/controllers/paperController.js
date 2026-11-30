@@ -209,8 +209,26 @@ export async function getPaperById(req, res, next) {
       });
     }
 
+    const embeddingDoc = await PaperEmbedding.findOne({
+      owner: req.user._id,
+      paper: paper._id,
+      provider: config.embeddingProvider,
+      model: config.embeddingModel,
+      dimensions: config.embeddingDimensions,
+    })
+      .select('status updatedAt')
+      .lean();
+
+    const paperPayload = paper.toJSON();
+    paperPayload.embedding = embeddingDoc
+      ? {
+          status: embeddingDoc.status,
+          updatedAt: embeddingDoc.updatedAt,
+        }
+      : null;
+
     return res.status(200).json({
-      paper,
+      paper: paperPayload,
     });
   } catch (error) {
     next(error);

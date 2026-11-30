@@ -12,6 +12,7 @@ vi.mock('../../services/paperApi.js', () => ({
   paperApi: {
     getPapers: vi.fn(),
     searchPapers: vi.fn(),
+    semanticSearchPapers: vi.fn(),
     lookupDoi: vi.fn(),
     createPaper: vi.fn(),
     getPaper: vi.fn(),
@@ -83,6 +84,11 @@ describe('LibraryPage (Catalog & Search)', () => {
     paperApi.searchPapers.mockResolvedValue({
       papers: [],
       pagination: { total: 0, page: 1, limit: 10, totalPages: 0 },
+    });
+    paperApi.semanticSearchPapers.mockResolvedValue({
+      papers: [],
+      pagination: { total: 0, page: 1, limit: 10, totalPages: 0 },
+      meta: { libraryState: 'empty_library', totalPapers: 0, usableEmbeddings: 0 },
     });
     collectionApi.getCollections.mockResolvedValue({ collections: mockCollections });
   });
@@ -326,5 +332,208 @@ describe('LibraryPage (Catalog & Search)', () => {
     // Check that collection badges are displayed on their respective paper cards
     expect(screen.getByText('Computational Biology')).toBeInTheDocument();
     expect(screen.getByText('Generative Models')).toBeInTheDocument();
+  });
+
+  it('defaults to Keyword Search and switches to Semantic Search without triggering keyword search', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<LibraryPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Attention Is All You Need')).toBeInTheDocument();
+    });
+
+    const keywordBtn = screen.getByRole('button', { name: /keyword search/i });
+    const semanticBtn = screen.getByRole('button', { name: /semantic search/i });
+
+    expect(keywordBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(semanticBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(semanticBtn);
+
+    expect(keywordBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(semanticBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(paperApi.searchPapers).not.toHaveBeenCalled();
+  });
+
+  it('skips semantic search for 1-character queries', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<LibraryPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Attention Is All You Need')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /semantic search/i }));
+
+    const searchInput = screen.getByPlaceholderText(/describe the research topic/i);
+    await user.type(searchInput, 'a');
+
+    await new Promise((r) => setTimeout(r, 450));
+
+    expect(paperApi.semanticSearchPapers).not.toHaveBeenCalled();
+    expect(paperApi.searchPapers).not.toHaveBeenCalled();
+  });
+
+  it('executes semantic search with expected params and renders similarityScore', async () => {
+    const user = userEvent.setup();
+    paperApi.semanticSearchPapers.mockResolvedValue({
+      papers: [
+        {
+          ...mockPapers[0],
+          similarityScore: 0.9234,
+        },
+      ],
+      pagination: { total: 1, page: 1, limit: 10, totalPages: 1 },
+      meta: { libraryState: 'ready', totalPapers: 2, usableEmbeddings: 2 },
+    });
+
+    renderWithProviders(<LibraryPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Attention Is All You Need')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /semantic search/i }));
+
+    const searchInput = screen.getByPlaceholderText(/describe the research topic/i);
+    await user.type(searchInput, 'transformers');
+
+    await waitFor(
+      () => {
+        expect(paperApi.semanticSearchPapers).toHaveBeenCalledWith({
+          q: 'transformers',
+          page: 1,
+          limit: 10,
+        });
+      },
+      { timeout: 1500 }
+    );
+
+    expect(paperApi.searchPapers).not.toHaveBeenCalled();
+    expect(screen.getByText('Similarity: 0.92')).toBeInTheDocument();
+  });
+
+  it('paginates semantic search results', async () => {
+    const user = userEvent.setup();
+    paperApi.semanticSearchPapers
+      .mockResolvedValueOnce({
+        papers: [{ ...mockPapers[0], similarityScore: 0.91 }],
+        pagination: { total: 12, page: 1, limit: 10, totalPages: 2 },
+        meta: { libraryState: 'ready', totalPapers: 12, usableEmbeddings: 12 },
+      })
+      .mockResolvedValueOnce({
+        papers: [{ ...mockPapers[1], similarityScore: 0.84 }],
+        pagination: { total: 12, page: 2, limit: 10, totalPages: 2 },
+        meta: { libraryState: 'ready', totalPapers: 12, usableEmbeddings: 12 },
+      });
+
+    renderWithProviders(<LibraryPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Attention Is All You Need')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /semantic search/i }));
+    await user.type(screen.getByPlaceholderText(/describe the research topic/i), 'neural networks');
+
+    await waitFor(
+      () => {
+        expect(paperApi.semanticSearchPapers).toHaveBeenCalledWith({
+          q: 'neural networks',
+          page: 1,
+          limit: 10,
+        });
+      },
+      { timeout: 1500 }
+    );
+
+    const nextButton = screen.getByRole('button', { name: /next/i });
+    await user.click(nextButton);
+
+    await waitFor(() => {
+      expect(paperApi.semanticSearchPapers).toHaveBeenCalledWith({
+        q: 'neural networks',
+        page: 2,
+        limit: 10,
+      });
+    });
+
+    expect(screen.getByText('Similarity: 0.84')).toBeInTheDocument();
+    expect(paperApi.searchPapers).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes empty_library from no_usable_embeddings in semantic search', async () => {
+    const user = userEvent.setup();
+    paperApi.semanticSearchPapers
+      .mockResolvedValueOnce({
+        papers: [],
+        pagination: { total: 0, page: 1, limit: 10, totalPages: 0 },
+        meta: { libraryState: 'empty_library', totalPapers: 0, usableEmbeddings: 0 },
+      })
+      .mockResolvedValueOnce({
+        papers: [],
+        pagination: { total: 0, page: 1, limit: 10, totalPages: 0 },
+        meta: { libraryState: 'no_usable_embeddings', totalPapers: 5, usableEmbeddings: 0 },
+      });
+
+    renderWithProviders(<LibraryPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Attention Is All You Need')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /semantic search/i }));
+    const searchInput = screen.getByPlaceholderText(/describe the research topic/i);
+    await user.type(searchInput, 'quantum');
+
+    await waitFor(
+      () => {
+        expect(screen.getByText(/your research library is empty/i)).toBeInTheDocument();
+      },
+      { timeout: 1500 }
+    );
+
+    await user.clear(searchInput);
+    await user.type(searchInput, 'attention');
+
+    await waitFor(
+      () => {
+        expect(screen.getByText(/semantic embeddings are not available yet/i)).toBeInTheDocument();
+      },
+      { timeout: 1500 }
+    );
+  });
+
+  it('shows loading and error states in semantic search without falling back to keyword search', async () => {
+    const user = userEvent.setup();
+    let rejectSearch;
+    const pendingPromise = new Promise((_, reject) => {
+      rejectSearch = reject;
+    });
+    paperApi.semanticSearchPapers.mockReturnValueOnce(pendingPromise);
+
+    renderWithProviders(<LibraryPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Attention Is All You Need')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /semantic search/i }));
+    await user.type(screen.getByPlaceholderText(/describe the research topic/i), 'vision');
+
+    await waitFor(
+      () => {
+        expect(paperApi.semanticSearchPapers).toHaveBeenCalledTimes(1);
+      },
+      { timeout: 1500 }
+    );
+
+    rejectSearch(new Error('Semantic search service unavailable'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Semantic search service unavailable')).toBeInTheDocument();
+    });
+
+    expect(paperApi.searchPapers).not.toHaveBeenCalled();
   });
 });

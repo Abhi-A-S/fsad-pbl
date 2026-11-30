@@ -19,6 +19,7 @@ vi.mock('../../services/paperApi.js', () => ({
     updatePaper: vi.fn(),
     deletePaper: vi.fn(),
     getEnrichSuggestions: vi.fn(),
+    retryPaperEmbedding: vi.fn(),
   },
 }));
 
@@ -764,6 +765,142 @@ describe('PaperDetailPage (Publication Dossier)', () => {
 
       expect(screen.getByText(longAbstract)).toBeInTheDocument();
       expect(screen.getByText('Author One, Author Two, Author Three')).toBeInTheDocument();
+    });
+  });
+
+  describe('Semantic Embedding Status & Manual Retry', () => {
+    it('shows Status Unavailable without retry action when embedding status is not returned', async () => {
+      paperApi.getPaper.mockResolvedValueOnce({ paper: mockPaper });
+
+      renderPaperDetail();
+
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'Generative Adversarial Nets' })).toBeInTheDocument();
+      });
+
+      expect(screen.getByText('Status Unavailable')).toBeInTheDocument();
+      expect(
+        screen.getByText(/embedding status is not included in the paper details response/i)
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /retry embedding/i })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['pending', 'Pending', /queued for semantic embedding generation/i],
+      ['processing', 'Processing', /currently being generated/i],
+      ['completed', 'Completed', /indexed and ready for semantic search/i],
+    ])(
+      'displays %s state cleanly without offering a retry button',
+      async (status, label, descriptionMatcher) => {
+        paperApi.getPaper.mockResolvedValueOnce({
+          paper: { ...mockPaper, embedding: { status } },
+        });
+
+        renderPaperDetail();
+
+        await waitFor(() => {
+          expect(screen.getByText(label)).toBeInTheDocument();
+        });
+
+        expect(screen.getByText(descriptionMatcher)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /retry embedding/i })).not.toBeInTheDocument();
+      }
+    );
+
+    it.each([['failed', 'Failed'], ['outdated', 'Outdated']])(
+      'allows manual retry for %s embedding state and updates displayed state on success',
+      async (initialStatus, initialLabel) => {
+        paperApi.getPaper.mockResolvedValueOnce({
+          paper: { ...mockPaper, embedding: { status: initialStatus } },
+        });
+        paperApi.retryPaperEmbedding.mockResolvedValueOnce({
+          embedding: {
+            status: 'pending',
+            action: 'retried',
+            paperId: 'paper-123',
+          },
+        });
+
+        const user = userEvent.setup();
+        renderPaperDetail();
+
+        await waitFor(() => {
+          expect(screen.getByText(initialLabel)).toBeInTheDocument();
+        });
+
+        const retryButton = screen.getByRole('button', { name: /retry embedding/i });
+        await user.click(retryButton);
+
+        await waitFor(() => {
+          expect(paperApi.retryPaperEmbedding).toHaveBeenCalledWith('paper-123');
+        });
+
+        expect(screen.getByText('Pending')).toBeInTheDocument();
+        expect(screen.getByText('Embedding generation re-queued.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /retry embedding/i })).not.toBeInTheDocument();
+      }
+    );
+
+    it('shows loading/disabled state during retry and prevents duplicate requests', async () => {
+      let resolveRetry;
+      const pendingRetry = new Promise((resolve) => {
+        resolveRetry = resolve;
+      });
+
+      paperApi.getPaper.mockResolvedValueOnce({
+        paper: { ...mockPaper, embedding: { status: 'failed' } },
+      });
+      paperApi.retryPaperEmbedding.mockReturnValueOnce(pendingRetry);
+
+      const user = userEvent.setup();
+      renderPaperDetail();
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /retry embedding/i })).toBeInTheDocument();
+      });
+
+      const retryButton = screen.getByRole('button', { name: /retry embedding/i });
+      await user.click(retryButton);
+
+      const retryingButton = screen.getByRole('button', { name: /retrying/i });
+      expect(retryingButton).toBeDisabled();
+
+      // Attempt duplicate click while request is in flight
+      await user.click(retryingButton);
+      expect(paperApi.retryPaperEmbedding).toHaveBeenCalledTimes(1);
+
+      resolveRetry({
+        embedding: { status: 'pending', action: 'retried', paperId: 'paper-123' },
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Pending')).toBeInTheDocument();
+      });
+    });
+
+    it('displays error feedback on unauthorized/not-found retry API failure without changing status', async () => {
+      paperApi.getPaper.mockResolvedValueOnce({
+        paper: { ...mockPaper, embedding: { status: 'failed' } },
+      });
+      const apiErr = new Error('Paper not found');
+      apiErr.status = 404;
+      paperApi.retryPaperEmbedding.mockRejectedValueOnce(apiErr);
+
+      const user = userEvent.setup();
+      renderPaperDetail();
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /retry embedding/i })).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('button', { name: /retry embedding/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText('Paper not found')).toBeInTheDocument();
+      });
+
+      expect(screen.getByText('Failed')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /retry embedding/i })).toBeEnabled();
     });
   });
 });
