@@ -476,3 +476,256 @@ export async function searchOpenAlexCandidates(params = {}, options = {}) {
     };
   });
 }
+
+/**
+ * Shared OpenAlex JSON GET helper with consistent timeout and error mapping.
+ *
+ * @param {string} url
+ * @param {string} timeoutMessage
+ * @param {string} notFoundMessage
+ * @param {object} [options]
+ * @returns {Promise<object>}
+ */
+async function fetchOpenAlexJson(url, timeoutMessage, notFoundMessage, options = {}) {
+  const timeoutMs = options.timeoutMs || 8000;
+  const contact = options.contact ?? config.crossrefMailto;
+  const userAgent = getOpenAlexUserAgent(contact);
+
+  let response;
+  try {
+    response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': userAgent,
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    if (err.name === 'TimeoutError' || err.name === 'AbortError') {
+      throw new OpenAlexError(timeoutMessage, 504);
+    }
+    throw new OpenAlexError('Unable to connect to OpenAlex service. Please check network connectivity.', 502);
+  }
+
+  if (response.status === 404) {
+    throw new OpenAlexError(notFoundMessage, 404);
+  }
+
+  if (response.status === 429) {
+    throw new OpenAlexError('OpenAlex rate limit exceeded. Please try again later.', 429);
+  }
+
+  if (response.status >= 500) {
+    throw new OpenAlexError('OpenAlex service is temporarily unavailable. Please try again later.', 502);
+  }
+
+  if (!response.ok) {
+    throw new OpenAlexError(`OpenAlex request failed with status ${response.status}`, 502);
+  }
+
+  try {
+    return await response.json();
+  } catch {
+    throw new OpenAlexError('Received malformed response from OpenAlex', 502);
+  }
+}
+
+/**
+ * Extracts normalized summary fields from a single OpenAlex work record for citation snapshots.
+ *
+ * @param {object} work
+ * @returns {{ openAlexId: string, doi: string|null, title: string, authors: string[], year: number|null, venue: string }}
+ */
+function parseOpenAlexReferenceSummary(work) {
+  const openAlexId = normalizeOpenAlexId(work.id || '');
+  const rawDoi = work.doi ? normalizeDoi(work.doi) : '';
+  const doi = rawDoi && validateDoi(rawDoi) ? rawDoi : null;
+  const title = typeof (work.title || work.display_name) === 'string'
+    ? (work.title || work.display_name).trim()
+    : '';
+
+  const authors = [];
+  if (Array.isArray(work.authorships)) {
+    for (const item of work.authorships) {
+      if (!item || typeof item !== 'object') continue;
+      const name = item.author?.display_name || item.raw_author_name;
+      if (typeof name === 'string' && name.trim()) {
+        authors.push(name.trim());
+      }
+    }
+  }
+
+  const year = Number.isInteger(work.publication_year) ? work.publication_year : null;
+
+  let venue = '';
+  const primarySource = work.primary_location?.source;
+  if (primarySource && typeof primarySource.display_name === 'string') {
+    venue = primarySource.display_name.trim();
+  } else if (Array.isArray(work.locations) && work.locations.length > 0) {
+    const fallbackSource = work.locations[0]?.source;
+    if (fallbackSource && typeof fallbackSource.display_name === 'string') {
+      venue = fallbackSource.display_name.trim();
+    }
+  }
+
+  return { openAlexId, doi, title, authors, year, venue };
+}
+
+/**
+ * Parses referenced_works IDs from an OpenAlex work payload (capped at maxReferences).
+ *
+ * @param {object} data
+ * @param {number} [maxReferences=100]
+ * @returns {{ openAlexId: string, doi: string|null, title: string, totalReferencesAvailable: number, referencedWorkIds: string[] }}
+ */
+function extractReferencedWorkIdsFromPayload(data, maxReferences = 100) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new OpenAlexError('Malformed response from OpenAlex: expected work object', 502);
+  }
+
+  const openAlexId = normalizeOpenAlexId(data.id || '');
+  const rawDoi = data.doi ? normalizeDoi(data.doi) : '';
+  const doi = rawDoi && validateDoi(rawDoi) ? rawDoi : null;
+  const title = typeof (data.title || data.display_name) === 'string'
+    ? (data.title || data.display_name).trim()
+    : '';
+
+  const rawRefs = Array.isArray(data.referenced_works) ? data.referenced_works : [];
+  const totalReferencesAvailable = rawRefs.length;
+  const referencedWorkIds = rawRefs
+    .slice(0, maxReferences)
+    .map((ref) => normalizeOpenAlexId(typeof ref === 'string' ? ref : ''))
+    .filter(Boolean);
+
+  return {
+    openAlexId,
+    doi,
+    title,
+    totalReferencesAvailable,
+    referencedWorkIds,
+  };
+}
+
+/**
+ * Fetches outgoing referenced_works IDs from OpenAlex by DOI.
+ *
+ * @param {string} rawDoi
+ * @param {object} [options]
+ * @returns {Promise<{ openAlexId: string, doi: string|null, title: string, totalReferencesAvailable: number, referencedWorkIds: string[] }>}
+ */
+export async function fetchOpenAlexWorkReferencesByDoi(rawDoi, options = {}) {
+  const normalizedDoi = normalizeDoi(rawDoi);
+  if (!normalizedDoi || !validateDoi(normalizedDoi)) {
+    throw new OpenAlexError('Please provide a valid DOI (e.g., 10.1038/nature14539)', 400);
+  }
+
+  const contact = options.contact ?? config.crossrefMailto;
+  const emailParam =
+    contact && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.trim())
+      ? `&mailto=${encodeURIComponent(contact.trim())}`
+      : '';
+  const url = `https://api.openalex.org/works/https://doi.org/${normalizedDoi}?select=id,doi,title,display_name,referenced_works${emailParam}`;
+
+  const data = await fetchOpenAlexJson(
+    url,
+    'OpenAlex request timed out while fetching references',
+    'Publication not found in OpenAlex for the provided DOI',
+    options
+  );
+  const maxReferences = Number.isInteger(options.maxReferences) && options.maxReferences > 0
+    ? options.maxReferences
+    : 100;
+  return extractReferencedWorkIdsFromPayload(data, maxReferences);
+}
+
+/**
+ * Fetches outgoing referenced_works IDs from OpenAlex by OpenAlex Work ID.
+ *
+ * @param {string} rawId
+ * @param {object} [options]
+ * @returns {Promise<{ openAlexId: string, doi: string|null, title: string, totalReferencesAvailable: number, referencedWorkIds: string[] }>}
+ */
+export async function fetchOpenAlexWorkReferencesById(rawId, options = {}) {
+  const normalizedId = normalizeOpenAlexId(rawId);
+  if (!normalizedId) {
+    throw new OpenAlexError('Please provide a valid OpenAlex ID (e.g., W2741809807)', 400);
+  }
+
+  const contact = options.contact ?? config.crossrefMailto;
+  const emailParam =
+    contact && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.trim())
+      ? `&mailto=${encodeURIComponent(contact.trim())}`
+      : '';
+  const url = `https://api.openalex.org/works/${normalizedId}?select=id,doi,title,display_name,referenced_works${emailParam}`;
+
+  const data = await fetchOpenAlexJson(
+    url,
+    'OpenAlex request timed out while fetching references',
+    'Publication not found in OpenAlex for the provided ID',
+    options
+  );
+  const maxReferences = Number.isInteger(options.maxReferences) && options.maxReferences > 0
+    ? options.maxReferences
+    : 100;
+  return extractReferencedWorkIdsFromPayload(data, maxReferences);
+}
+
+/**
+ * Batch-hydrates OpenAlex work metadata in chunks of 50 IDs.
+ * Propagates provider failures (429/502/504) immediately rather than masking them.
+ *
+ * @param {string[]} openAlexIds - Canonical OpenAlex IDs (e.g., ['W123', 'W456'])
+ * @param {object} [options]
+ * @returns {Promise<Map<string, { openAlexId: string, doi: string|null, title: string, authors: string[], year: number|null, venue: string }>>}
+ */
+export async function fetchOpenAlexWorksBatch(openAlexIds = [], options = {}) {
+  const uniqueIds = Array.from(
+    new Set(
+      (Array.isArray(openAlexIds) ? openAlexIds : [])
+        .map((id) => normalizeOpenAlexId(id))
+        .filter(Boolean)
+    )
+  );
+
+  const map = new Map();
+  if (uniqueIds.length === 0) {
+    return map;
+  }
+
+  const BATCH_SIZE = 50;
+  const contact = options.contact ?? config.crossrefMailto;
+
+  for (let i = 0; i < uniqueIds.length; i += BATCH_SIZE) {
+    const chunk = uniqueIds.slice(i, i + BATCH_SIZE);
+    const queryParams = new URLSearchParams();
+    queryParams.set('filter', `openalex_id:${chunk.join('|')}`);
+    queryParams.set('per-page', String(BATCH_SIZE));
+    queryParams.set('select', 'id,doi,title,display_name,authorships,publication_year,primary_location,locations');
+    if (contact && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.trim())) {
+      queryParams.set('mailto', contact.trim());
+    }
+
+    const url = `https://api.openalex.org/works?${queryParams.toString()}`;
+    const data = await fetchOpenAlexJson(
+      url,
+      'OpenAlex request timed out while hydrating referenced works',
+      'Referenced works endpoint not found in OpenAlex',
+      options
+    );
+
+    if (!data || !Array.isArray(data.results)) {
+      throw new OpenAlexError('Received malformed batch response from OpenAlex', 502);
+    }
+
+    for (const work of data.results) {
+      if (!work || typeof work !== 'object') continue;
+      const summary = parseOpenAlexReferenceSummary(work);
+      if (summary.openAlexId) {
+        map.set(summary.openAlexId, summary);
+      }
+    }
+  }
+
+  return map;
+}

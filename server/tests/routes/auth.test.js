@@ -8,6 +8,7 @@ import app from '../../src/app.js';
 import { User } from '../../src/models/User.js';
 import { generateToken } from '../../src/utils/token.js';
 import { config } from '../../src/config/env.js';
+import { stopMongodProcess, closeHttpServer } from '../helpers/stopMongodProcess.js';
 
 const TEST_DB_PATH = '/tmp/rf-auth-route-test-db';
 const TEST_PORT = 27030;
@@ -58,10 +59,8 @@ async function teardownDatabaseConnection() {
     }
   } catch {}
 
-  if (mongodProcess) {
-    mongodProcess.kill('SIGTERM');
-    await new Promise((r) => setTimeout(r, 500));
-  }
+  await stopMongodProcess(mongodProcess);
+  mongodProcess = null;
 
   try {
     rmSync(TEST_DB_PATH, { recursive: true, force: true });
@@ -83,9 +82,8 @@ describe('Authentication Routes Integration Tests', () => {
   });
 
   after(async () => {
-    if (serverInstance) {
-      await new Promise((resolve) => serverInstance.close(resolve));
-    }
+    await closeHttpServer(serverInstance);
+    serverInstance = null;
     await teardownDatabaseConnection();
   });
 

@@ -55,6 +55,47 @@ async function setupDatabaseConnection() {
   }
 }
 
+async function stopMongodProcess(proc) {
+  if (!proc) return;
+  if (proc.exitCode !== null || proc.signalCode !== null) {
+    return;
+  }
+
+  await new Promise((resolve) => {
+    let settled = false;
+    let killTimer = null;
+
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (killTimer) clearTimeout(killTimer);
+      proc.removeListener('close', finish);
+      proc.removeListener('error', finish);
+      resolve();
+    };
+
+    proc.once('close', finish);
+    proc.once('error', finish);
+
+    try {
+      proc.kill('SIGTERM');
+    } catch {
+      finish();
+      return;
+    }
+
+    killTimer = setTimeout(() => {
+      try {
+        if (proc.exitCode === null && proc.signalCode === null) {
+          proc.kill('SIGKILL');
+        }
+      } catch {
+        finish();
+      }
+    }, 3000);
+  });
+}
+
 async function teardownDatabaseConnection() {
   try {
     if (mongoose.connection.readyState !== 0) {
@@ -63,10 +104,8 @@ async function teardownDatabaseConnection() {
     }
   } catch {}
 
-  if (mongodProcess) {
-    mongodProcess.kill('SIGTERM');
-    await new Promise((r) => setTimeout(r, 500));
-  }
+  await stopMongodProcess(mongodProcess);
+  mongodProcess = null;
 
   try {
     rmSync(TEST_DB_PATH, { recursive: true, force: true });
@@ -107,7 +146,13 @@ describe('GET /api/papers/:id Integration Tests', () => {
 
   after(async () => {
     if (serverInstance) {
-      await new Promise((resolve) => serverInstance.close(resolve));
+      await new Promise((resolve) => {
+        serverInstance.close(resolve);
+        if (typeof serverInstance.closeAllConnections === 'function') {
+          serverInstance.closeAllConnections();
+        }
+      });
+      serverInstance = null;
     }
     await teardownDatabaseConnection();
   });

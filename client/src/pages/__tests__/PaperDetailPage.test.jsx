@@ -6,6 +6,7 @@ import { Routes, Route } from 'react-router-dom';
 import PaperDetailPage from '../PaperDetailPage.jsx';
 import { renderWithProviders } from '../../test/test-utils.jsx';
 import { paperApi } from '../../services/paperApi.js';
+import { topicApi } from '../../services/topicApi.js';
 import { collectionApi } from '../../services/collectionApi.js';
 import { authApi } from '../../services/authApi.js';
 
@@ -20,6 +21,19 @@ vi.mock('../../services/paperApi.js', () => ({
     deletePaper: vi.fn(),
     getEnrichSuggestions: vi.fn(),
     retryPaperEmbedding: vi.fn(),
+    getPaperCitations: vi.fn(),
+    extractPaperCitations: vi.fn(),
+    addPaperCitation: vi.fn(),
+    removePaperCitation: vi.fn(),
+  },
+}));
+
+vi.mock('../../services/topicApi.js', () => ({
+  topicApi: {
+    getTopics: vi.fn(),
+    getPaperTopics: vi.fn(),
+    addPaperToTopic: vi.fn(),
+    removePaperFromTopic: vi.fn(),
   },
 }));
 
@@ -92,6 +106,10 @@ describe('PaperDetailPage (Publication Dossier)', () => {
     collectionApi.getCollections.mockResolvedValue({ collections: mockCollections });
     paperApi.getPaper.mockResolvedValue({ paper: mockPaper });
     paperApi.deletePaper.mockResolvedValue({ success: true });
+    topicApi.getPaperTopics.mockResolvedValue({ topics: [] });
+    topicApi.getTopics.mockResolvedValue({ topics: [] });
+    topicApi.addPaperToTopic.mockResolvedValue({ membership: { id: 'edge-1' }, created: true });
+    topicApi.removePaperFromTopic.mockResolvedValue({ deletedCount: 1 });
     collectionApi.addPaperToCollection.mockResolvedValue({
       collection: { ...mockCollections[1], papers: ['paper-123'] },
     });
@@ -901,6 +919,178 @@ describe('PaperDetailPage (Publication Dossier)', () => {
 
       expect(screen.getByText('Failed')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /retry embedding/i })).toBeEnabled();
+    });
+  });
+
+  describe('Research Topics Assignment', () => {
+    it('displays assigned topics and allows assigning/removing topics via modal', async () => {
+      const sampleTopic = {
+        id: 'topic-1',
+        name: 'Generative Models',
+        slug: 'generative-models',
+        color: '#4F46E5',
+      };
+      topicApi.getPaperTopics.mockResolvedValueOnce({ topics: [] });
+      topicApi.getTopics.mockResolvedValueOnce({ topics: [sampleTopic] });
+
+      const user = userEvent.setup();
+      renderPaperDetail();
+
+      await waitFor(() => {
+        expect(screen.getByText(/no topics assigned yet/i)).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('button', { name: /manage topics/i }));
+
+      await waitFor(() => {
+        expect(screen.getByRole('dialog', { name: /manage topics/i })).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('button', { name: /generative models/i }));
+
+      await waitFor(() => {
+        expect(topicApi.addPaperToTopic).toHaveBeenCalledWith('topic-1', 'paper-123');
+      });
+
+      await user.click(screen.getByRole('button', { name: /done/i }));
+      expect(screen.getByText('Generative Models')).toBeInTheDocument();
+
+      await user.click(screen.getByTitle('Remove topic'));
+      await waitFor(() => {
+        expect(topicApi.removePaperFromTopic).toHaveBeenCalledWith('topic-1', 'paper-123');
+      });
+    });
+  });
+
+  describe('Citations Workspace (P8-05C)', () => {
+    it('renders outgoing and incoming citations with In Library, External Reference, and Manual/Provider badges', async () => {
+      paperApi.getPaperCitations
+        .mockResolvedValueOnce({
+          citations: [
+            {
+              id: 'edge-out-1',
+              direction: 'outgoing',
+              resolution: 'internal',
+              isManual: true,
+              provenance: { source: 'user_manual' },
+              targetPaper: {
+                id: 'paper-200',
+                title: 'Deep Learning',
+                authors: ['Yann LeCun'],
+                year: 2015,
+                doi: '10.1038/nature14539',
+              },
+            },
+            {
+              id: 'edge-out-2',
+              direction: 'outgoing',
+              resolution: 'external',
+              isManual: false,
+              provenance: { source: 'openalex' },
+              targetPaper: null,
+              targetExternalKey: 'doi:10.1000/ext-1',
+              targetDoi: '10.1000/ext-1',
+              targetMetadata: { title: 'External Ref Work', authors: ['Jane Doe'], year: 2019, venue: 'ICML' },
+            },
+          ],
+          pagination: { page: 1, limit: 10, total: 2, totalPages: 1 },
+          summary: { outgoingTotal: 2, incomingTotal: 1 },
+        })
+        .mockResolvedValueOnce({
+          citations: [
+            {
+              id: 'edge-in-1',
+              direction: 'incoming',
+              resolution: 'internal',
+              isManual: false,
+              provenance: { source: 'crossref' },
+              sourcePaper: {
+                id: 'paper-300',
+                title: 'Follow-up Study',
+                authors: ['Bob'],
+                year: 2021,
+              },
+            },
+          ],
+          pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+          summary: { outgoingTotal: 2, incomingTotal: 1 },
+        });
+
+      renderPaperDetail();
+
+      await waitFor(() => {
+        expect(screen.getByText('Deep Learning')).toBeInTheDocument();
+      });
+
+      expect(screen.getByText('External Ref Work')).toBeInTheDocument();
+      expect(screen.getByText('Follow-up Study')).toBeInTheDocument();
+      expect(screen.getAllByText('In Library').length).toBe(2);
+      expect(screen.getByText('External Reference')).toBeInTheDocument();
+      expect(screen.getByText('Manual')).toBeInTheDocument();
+      expect(screen.getByText('OpenAlex')).toBeInTheDocument();
+      expect(screen.getByText('Crossref')).toBeInTheDocument();
+    });
+
+    it('supports preview extract, partial failure diagnostics, manual add, and edge removal', async () => {
+      paperApi.getPaperCitations.mockResolvedValue({
+        citations: [],
+        pagination: { page: 1, limit: 10, total: 0, totalPages: 0 },
+        summary: { outgoingTotal: 0, incomingTotal: 0 },
+      });
+      paperApi.extractPaperCitations
+        .mockResolvedValueOnce({
+          status: 'preview',
+          providerUsed: 'openalex',
+          totalReferencesAvailable: 120,
+          processedCount: 100,
+          truncated: true,
+          maxReferencesLimit: 100,
+          createdInternalCount: 1,
+          createdExternalCount: 2,
+          alreadyExistsCount: 0,
+          skippedIncompleteCount: 0,
+          ambiguousCount: 1,
+          failedCount: 0,
+        })
+        .mockResolvedValueOnce({
+          status: 'partial_failure',
+          partialFailure: true,
+          providerUsed: 'openalex',
+          totalReferencesAvailable: 120,
+          processedCount: 100,
+          truncated: true,
+          maxReferencesLimit: 100,
+          createdInternalCount: 1,
+          createdExternalCount: 1,
+          alreadyExistsCount: 0,
+          skippedIncompleteCount: 0,
+          ambiguousCount: 0,
+          failedCount: 1,
+          failedReferences: [
+            { index: 2, title: 'Failed Ref', reason: 'Database write failed', errorCode: 'DATABASE_WRITE_FAILED' },
+          ],
+        });
+
+      const user = userEvent.setup();
+      renderPaperDetail();
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /preview extract/i })).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('button', { name: /preview extract/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText(/citation extraction preview/i)).toBeInTheDocument();
+      });
+      expect(screen.getByText(/capped at the first 100/i)).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: /confirm & save citations/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText(/citation extraction partially completed/i)).toBeInTheDocument();
+      });
+      expect(screen.getByText(/DATABASE_WRITE_FAILED/)).toBeInTheDocument();
     });
   });
 });

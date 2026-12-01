@@ -7,6 +7,7 @@ import healthRoutes from './routes/health.js';
 import authRoutes from './routes/auth.js';
 import paperRoutes from './routes/papers.js';
 import collectionRoutes from './routes/collections.js';
+import topicRoutes from './routes/topics.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -33,6 +34,7 @@ app.use('/api', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/papers', paperRoutes);
 app.use('/api/collections', collectionRoutes);
+app.use('/api/topics', topicRoutes);
 
 // Centralized error handler
 app.use(errorHandler);

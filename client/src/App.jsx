@@ -9,6 +9,7 @@ import DashboardPage from './pages/DashboardPage.jsx';
 import LibraryPage from './pages/LibraryPage.jsx';
 import PaperDetailPage from './pages/PaperDetailPage.jsx';
 import CollectionsPage from './pages/CollectionsPage.jsx';
+import TopicsPage from './pages/TopicsPage.jsx';
 import ImportDoiPage from './pages/ImportDoiPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
@@ -39,6 +40,8 @@ export default function App() {
                 <Route path="/library/:id" element={<PaperDetailPage />} />
                 <Route path="/collections" element={<CollectionsPage />} />
                 <Route path="/collections/:id" element={<CollectionsPage />} />
+                <Route path="/topics" element={<TopicsPage />} />
+                <Route path="/topics/:id" element={<TopicsPage />} />
                 <Route path="/import" element={<ImportDoiPage />} />
               </Route>
             </Route>

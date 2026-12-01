@@ -264,3 +264,150 @@ export async function fetchCrossrefMetadata(rawDoi, options = {}) {
 
   return parseCrossrefResponse(data, normalizedDoi);
 }
+
+/**
+ * Parses outgoing bibliographic references from a Crossref work payload.
+ * Returns normalized reference objects capped to maxReferences.
+ *
+ * @param {object} data - Crossref JSON payload
+ * @param {string} normalizedDoi - Normalized source paper DOI
+ * @param {number} [maxReferences=100] - Maximum references to process
+ * @returns {{ provider: 'crossref', sourceWork: { doi: string, title: string }, totalReferencesAvailable: number, references: Array<object> }}
+ */
+export function parseCrossrefReferences(data, normalizedDoi, maxReferences = 100) {
+  if (!data || typeof data !== 'object' || !data.message || typeof data.message !== 'object') {
+    throw new CrossrefError('Malformed response from Crossref: missing message payload', 502);
+  }
+
+  const message = data.message;
+  const rawTitle = Array.isArray(message.title) && typeof message.title[0] === 'string'
+    ? message.title[0].trim()
+    : '';
+  const rawRefs = Array.isArray(message.reference) ? message.reference : [];
+  const totalReferencesAvailable = rawRefs.length;
+  const currentMaxYear = new Date().getFullYear() + 2;
+
+  const references = rawRefs.slice(0, maxReferences).map((ref, index) => {
+    if (!ref || typeof ref !== 'object') {
+      return {
+        rawIndex: index,
+        doi: null,
+        openAlexId: null,
+        title: '',
+        authors: [],
+        year: null,
+        venue: '',
+        unstructured: '',
+      };
+    }
+
+    const candidateDoi = typeof ref.DOI === 'string' ? normalizeDoi(ref.DOI) : '';
+    const doi = candidateDoi && validateDoi(candidateDoi) ? candidateDoi : null;
+
+    const rawRefTitle = ref['article-title'] || ref['volume-title'] || '';
+    const title = typeof rawRefTitle === 'string' ? rawRefTitle.trim() : '';
+
+    const authors =
+      typeof ref.author === 'string' && ref.author.trim() ? [ref.author.trim()] : [];
+
+    let year = null;
+    if (ref.year !== undefined && ref.year !== null && String(ref.year).trim() !== '') {
+      const parsedYear = Number(String(ref.year).trim());
+      if (Number.isInteger(parsedYear) && parsedYear >= 1000 && parsedYear <= currentMaxYear) {
+        year = parsedYear;
+      }
+    }
+
+    const rawVenue = ref['journal-title'] || ref['series-title'] || '';
+    const venue = typeof rawVenue === 'string' ? rawVenue.trim() : '';
+    const unstructured = typeof ref.unstructured === 'string' ? ref.unstructured.trim() : '';
+
+    return {
+      rawIndex: index,
+      doi,
+      openAlexId: null,
+      title,
+      authors,
+      year,
+      venue,
+      unstructured,
+    };
+  });
+
+  return {
+    provider: 'crossref',
+    sourceWork: {
+      doi: normalizedDoi,
+      title: rawTitle,
+    },
+    totalReferencesAvailable,
+    references,
+  };
+}
+
+/**
+ * Fetches outgoing references for a DOI from Crossref's public REST API.
+ *
+ * @param {string} rawDoi - DOI input
+ * @param {object} [options]
+ * @param {number} [options.timeoutMs=8000]
+ * @param {string} [options.contact]
+ * @param {number} [options.maxReferences=100]
+ * @returns {Promise<{ provider: 'crossref', sourceWork: { doi: string, title: string }, totalReferencesAvailable: number, references: Array<object> }>}
+ */
+export async function fetchCrossrefReferences(rawDoi, options = {}) {
+  const normalizedDoi = normalizeDoi(rawDoi);
+
+  if (!normalizedDoi || !validateDoi(normalizedDoi)) {
+    throw new CrossrefError('Please provide a valid DOI (e.g., 10.1038/nature14539)', 400);
+  }
+
+  const timeoutMs = options.timeoutMs || 8000;
+  const maxReferences = Number.isInteger(options.maxReferences) && options.maxReferences > 0
+    ? options.maxReferences
+    : 100;
+  const crossrefUrl = `https://api.crossref.org/works/${encodeURIComponent(normalizedDoi)}`;
+  const userAgent = getCrossrefUserAgent(options.contact ?? config.crossrefMailto);
+
+  let response;
+  try {
+    response = await fetch(crossrefUrl, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': userAgent,
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    if (err.name === 'TimeoutError' || err.name === 'AbortError') {
+      throw new CrossrefError('Crossref request timed out while fetching references', 504);
+    }
+    throw new CrossrefError('Unable to connect to Crossref service. Please check network connectivity.', 502);
+  }
+
+  if (response.status === 404) {
+    throw new CrossrefError('Publication not found for the provided DOI in Crossref', 404);
+  }
+
+  if (response.status === 429) {
+    throw new CrossrefError('Crossref rate limit exceeded. Please try again later.', 429);
+  }
+
+  if (response.status >= 500) {
+    throw new CrossrefError('Crossref service is temporarily unavailable. Please try again later.', 502);
+  }
+
+  if (!response.ok) {
+    throw new CrossrefError(`Crossref request failed with status ${response.status}`, 502);
+  }
+
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new CrossrefError('Received malformed response from Crossref', 502);
+  }
+
+  return parseCrossrefReferences(data, normalizedDoi, maxReferences);
+}

@@ -13,9 +13,12 @@ import {
   Sparkles,
   RefreshCw,
   HelpCircle,
+  Tags,
 } from 'lucide-react';
 import { useLibrary } from '../context/LibraryContext.jsx';
 import { paperApi } from '../services/paperApi.js';
+import { topicApi } from '../services/topicApi.js';
+import PaperCitationsSection from '../components/PaperCitationsSection.jsx';
 
 const FIELD_LABELS = {
   abstract: 'Abstract',
@@ -84,6 +87,16 @@ export default function PaperDetailPage() {
   const [retryingEmbedding, setRetryingEmbedding] = useState(false);
   const [retrySuccess, setRetrySuccess] = useState(null);
   const [retryError, setRetryError] = useState(null);
+
+  // Paper-Topic membership state
+  const [paperTopics, setPaperTopics] = useState([]);
+  const [allTopics, setAllTopics] = useState([]);
+  const [showTopicModal, setShowTopicModal] = useState(false);
+  const [topicsModalLoading, setTopicsModalLoading] = useState(false);
+  const [togglingTopicId, setTogglingTopicId] = useState(null);
+  const [removingTopicId, setRemovingTopicId] = useState(null);
+  const [topicActionError, setTopicActionError] = useState(null);
+  const [topicModalError, setTopicModalError] = useState(null);
 
   // Request enrichment suggestions from OpenAlex (GET /api/papers/:id/enrich-suggestions)
   const handleStartEnrichment = async (openAlexId = null) => {
@@ -198,6 +211,16 @@ export default function PaperDetailPage() {
           setEmbeddingState(result.paper?.embedding || null);
           setRetrySuccess(null);
           setRetryError(null);
+          topicApi
+            .getPaperTopics(id)
+            .then((topicRes) => {
+              if (isMounted && Array.isArray(topicRes?.topics)) {
+                setPaperTopics(topicRes.topics);
+              }
+            })
+            .catch(() => {
+              if (isMounted) setPaperTopics([]);
+            });
         }
       } catch (err) {
         if (isMounted) {
@@ -234,6 +257,56 @@ export default function PaperDetailPage() {
     } catch (err) {
       setDeleteError(err.message || 'Failed to delete publication from library.');
       setIsDeleting(false);
+    }
+  };
+
+  const handleOpenTopicModal = async () => {
+    setTopicModalError(null);
+    setTopicActionError(null);
+    setShowTopicModal(true);
+    setTopicsModalLoading(true);
+    try {
+      const res = await topicApi.getTopics({ page: 1, limit: 50 });
+      setAllTopics(Array.isArray(res?.topics) ? res.topics : []);
+    } catch (err) {
+      setTopicModalError(err.message || 'Failed to load topics.');
+    } finally {
+      setTopicsModalLoading(false);
+    }
+  };
+
+  const handleToggleTopic = async (topic, isCurrentlyAssigned) => {
+    if (!paper?.id || togglingTopicId) return;
+    setTogglingTopicId(topic.id);
+    setTopicModalError(null);
+    try {
+      if (isCurrentlyAssigned) {
+        await topicApi.removePaperFromTopic(topic.id, paper.id);
+        setPaperTopics((prev) => prev.filter((t) => t.id !== topic.id));
+      } else {
+        await topicApi.addPaperToTopic(topic.id, paper.id);
+        setPaperTopics((prev) =>
+          prev.some((t) => t.id === topic.id) ? prev : [...prev, topic]
+        );
+      }
+    } catch (err) {
+      setTopicModalError(err.message || 'Failed to update topic assignment.');
+    } finally {
+      setTogglingTopicId(null);
+    }
+  };
+
+  const handleRemoveTopicFromPaper = async (topicId) => {
+    if (!paper?.id || removingTopicId) return;
+    setRemovingTopicId(topicId);
+    setTopicActionError(null);
+    try {
+      await topicApi.removePaperFromTopic(topicId, paper.id);
+      setPaperTopics((prev) => prev.filter((t) => t.id !== topicId));
+    } catch (err) {
+      setTopicActionError(err.message || 'Failed to remove topic from paper.');
+    } finally {
+      setRemovingTopicId(null);
     }
   };
 
@@ -814,6 +887,71 @@ export default function PaperDetailPage() {
           </div>
         </div>
 
+        {/* Research Topics Section */}
+        <div className="pt-4 border-t border-stone-100">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-xs font-mono uppercase tracking-wider text-stone-400 font-semibold">
+              Research Topics
+            </h3>
+            <button
+              type="button"
+              onClick={handleOpenTopicModal}
+              className="inline-flex items-center gap-1.5 text-xs text-stone-700 hover:text-stone-950 font-medium px-2.5 py-1 bg-stone-100 rounded-md hover:bg-stone-200 transition-colors"
+            >
+              <Tags className="h-3.5 w-3.5" />
+              <span>Manage Topics</span>
+            </button>
+          </div>
+
+          {topicActionError && (
+            <div className="mb-3 p-2.5 bg-red-50 border border-red-200 rounded-md flex items-center justify-between text-xs text-red-700">
+              <span>{topicActionError}</span>
+              <button
+                type="button"
+                onClick={() => setTopicActionError(null)}
+                className="text-red-500 hover:text-red-700 p-0.5"
+                title="Dismiss topic error"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            {paperTopics.length === 0 ? (
+              <span className="text-xs text-stone-400 italic">No topics assigned yet.</span>
+            ) : (
+              paperTopics.map((topic) => (
+                <div
+                  key={topic.id}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 bg-stone-100 text-stone-800 border border-stone-200 rounded-md text-xs font-medium"
+                >
+                  <span
+                    className="h-2 w-2 rounded-full shrink-0"
+                    style={{ backgroundColor: topic.color || '#4F46E5' }}
+                  />
+                  <Link to={`/topics/${topic.id}`} className="hover:underline">
+                    {topic.name}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveTopicFromPaper(topic.id)}
+                    disabled={removingTopicId === topic.id}
+                    className="hover:text-red-600 p-0.5 rounded transition-colors disabled:opacity-50"
+                    title="Remove topic"
+                  >
+                    {removingTopicId === topic.id ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <X className="h-3 w-3" />
+                    )}
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
         {/* Semantic Embedding Status & Manual Retry */}
         {(() => {
           const currentEmbedding = embeddingState ?? paper?.embedding ?? null;
@@ -935,6 +1073,9 @@ export default function PaperDetailPage() {
             </section>
           );
         })()}
+
+        {/* Citations Workspace */}
+        <PaperCitationsSection paper={paper} />
 
         {/* Actions & Links */}
         <div className="pt-6 border-t border-stone-200/80 flex flex-wrap items-center justify-between gap-4">
@@ -1122,6 +1263,94 @@ export default function PaperDetailPage() {
               <button
                 type="button"
                 onClick={() => setShowCollectionModal(false)}
+                className="px-4 py-2 bg-stone-900 text-stone-100 rounded-md text-xs font-medium hover:bg-stone-800 transition-colors"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Manage Topics Modal */}
+      {showTopicModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Manage Topics"
+          className="fixed inset-0 z-50 bg-stone-950/40 flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-xl border border-stone-200 max-w-md w-full p-6 space-y-4 shadow-lg">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+              <h2 className="font-serif text-lg font-semibold text-stone-900">Assign Topics</h2>
+              <button
+                type="button"
+                onClick={() => setShowTopicModal(false)}
+                className="text-stone-400 hover:text-stone-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {topicModalError && (
+              <div className="p-2.5 bg-red-50 border border-red-200 rounded text-xs text-red-700">
+                {topicModalError}
+              </div>
+            )}
+
+            <div className="max-h-64 overflow-y-auto space-y-2">
+              {topicsModalLoading ? (
+                <div className="py-6 text-center text-xs text-stone-500">
+                  <Loader2 className="h-5 w-5 animate-spin mx-auto mb-1" />
+                  Loading topics...
+                </div>
+              ) : allTopics.length === 0 ? (
+                <div className="py-6 text-center text-xs text-stone-500 space-y-2">
+                  <p>No topics available yet.</p>
+                  <Link
+                    to="/topics"
+                    className="inline-block text-amber-800 hover:underline font-medium"
+                  >
+                    Create a Topic
+                  </Link>
+                </div>
+              ) : (
+                allTopics.map((topic) => {
+                  const isAssigned = paperTopics.some((t) => t.id === topic.id);
+                  return (
+                    <button
+                      key={topic.id}
+                      type="button"
+                      onClick={() => handleToggleTopic(topic, isAssigned)}
+                      disabled={togglingTopicId === topic.id}
+                      className={`w-full text-left px-3 py-2.5 rounded-lg border text-xs flex items-center justify-between transition-colors ${
+                        isAssigned
+                          ? 'bg-stone-100 border-stone-300 text-stone-900 font-medium'
+                          : 'bg-white border-stone-200 text-stone-700 hover:bg-stone-50'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: topic.color || '#4F46E5' }}
+                        />
+                        <span>{topic.name}</span>
+                      </span>
+                      {togglingTopicId === topic.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-stone-400" />
+                      ) : isAssigned ? (
+                        <Check className="h-4 w-4 text-stone-900" />
+                      ) : null}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="flex justify-end pt-3 border-t border-stone-100">
+              <button
+                type="button"
+                onClick={() => setShowTopicModal(false)}
                 className="px-4 py-2 bg-stone-900 text-stone-100 rounded-md text-xs font-medium hover:bg-stone-800 transition-colors"
               >
                 Done

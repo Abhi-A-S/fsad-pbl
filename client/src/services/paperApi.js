@@ -228,10 +228,74 @@ export const paperApi = {
    * Delete a paper from the authenticated user's library.
    * DELETE /api/papers/:id
    * @param {string} id
-   * @returns {Promise<{ message: string, id: string }>}
+   * @returns {Promise<{ message: string, id: string, edgeCleanup?: any }>}
    */
   async deletePaper(id) {
     return request(`/api/papers/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /**
+   * List outgoing and/or incoming citations for an owned paper.
+   * GET /api/papers/:id/citations
+   * @param {string} id
+   * @param {{ direction?: 'all'|'outgoing'|'incoming', source?: 'all'|'user_manual'|'crossref'|'openalex', targetType?: 'all'|'internal'|'external', page?: number, limit?: number }} [params]
+   * @returns {Promise<any>}
+   */
+  async getPaperCitations(
+    id,
+    { direction = 'all', source = 'all', targetType = 'all', page = 1, limit = 20 } = {}
+  ) {
+    const params = new URLSearchParams({
+      direction,
+      source,
+      targetType,
+      page: String(page),
+      limit: String(limit),
+    });
+    return request(`/api/papers/${encodeURIComponent(id)}/citations?${params.toString()}`, {
+      method: 'GET',
+    });
+  },
+
+  /**
+   * Explicitly trigger citation extraction (max 100 references) for an owned paper.
+   * POST /api/papers/:id/citations/extract
+   * @param {string} id
+   * @param {{ provider?: 'auto'|'openalex'|'crossref', openAlexId?: string|null, dryRun?: boolean }} [options]
+   * @returns {Promise<any>}
+   */
+  async extractPaperCitations(id, { provider = 'auto', openAlexId = null, dryRun = false } = {}) {
+    return request(`/api/papers/${encodeURIComponent(id)}/citations/extract`, {
+      method: 'POST',
+      body: { provider, openAlexId, dryRun },
+    });
+  },
+
+  /**
+   * Manually add an outgoing citation edge for an owned paper.
+   * POST /api/papers/:id/citations
+   * @param {string} id
+   * @param {any} payload
+   * @returns {Promise<any>}
+   */
+  async addPaperCitation(id, payload) {
+    return request(`/api/papers/${encodeURIComponent(id)}/citations`, {
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  /**
+   * Remove a single outgoing or incoming citation edge for an owned paper.
+   * DELETE /api/papers/:id/citations/:edgeId
+   * @param {string} id
+   * @param {string} edgeId
+   * @returns {Promise<{ message: string, edgeId: string, paperId: string, direction: string }>}
+   */
+  async removePaperCitation(id, edgeId) {
+    return request(`/api/papers/${encodeURIComponent(id)}/citations/${encodeURIComponent(edgeId)}`, {
       method: 'DELETE',
     });
   },

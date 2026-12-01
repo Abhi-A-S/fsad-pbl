@@ -8,6 +8,7 @@ import {
 import { Paper } from '../models/Paper.js';
 import { Collection } from '../models/Collection.js';
 import { PaperEmbedding } from '../models/PaperEmbedding.js';
+import { GraphEdge } from '../models/GraphEdge.js';
 import { config } from '../config/env.js';
 import {
   TEMPLATE_VERSION,
@@ -17,6 +18,18 @@ import {
   sanitizeErrorMessage,
 } from '../services/embeddingService.js';
 import { enqueuePaperEmbedding } from '../services/embeddingQueueService.js';
+import {
+  GraphEdgeError,
+  promoteExternalCitations,
+  removeEdgesForPaper,
+  deleteEdge,
+} from '../services/graphEdgeService.js';
+import {
+  CitationExtractionError,
+  extractCitationsForPaper as extractCitationsForPaperService,
+  listPaperCitations,
+  addManualCitationForPaper,
+} from '../services/citationExtractionService.js';
 
 /**
  * Controller to look up paper metadata by DOI from Crossref (primary)
@@ -308,8 +321,22 @@ export async function createPaper(req, res, next) {
       );
     }
 
+    // Non-blocking external citation promotion; failures must never break paper creation
+    let citationPromotion = null;
+    try {
+      citationPromotion = await promoteExternalCitations(paper);
+    } catch (promotionError) {
+      console.warn(
+        `External citation promotion failed after paper creation (${paper._id}): ${sanitizeErrorMessage(
+          promotionError?.message || 'Unknown error',
+          config.geminiApiKey
+        )}`
+      );
+    }
+
     return res.status(201).json({
       paper,
+      ...(citationPromotion ? { citationPromotion } : {}),
     });
   } catch (error) {
     // Handle duplicate key error from partial unique compound index
@@ -512,38 +539,82 @@ export async function deletePaper(req, res, next) {
       });
     }
 
-    // 2. Clean up collection references before deleting the paper.
+    // 2. Demote incoming citations and remove outgoing/topic/similarity edges FIRST.
+    // If incoming demotion cannot preserve external identity (409) or fails mid-way (500),
+    // Paper, collections, and embeddings remain intact so the user can fix or retry safely.
+    let edgeCleanup;
+    try {
+      edgeCleanup = await removeEdgesForPaper(paper);
+    } catch (edgeErr) {
+      if (edgeErr instanceof GraphEdgeError) {
+        const isIdentityAbort = edgeErr.code === 'DEMOTION_IDENTITY_UNAVAILABLE';
+        return res.status(edgeErr.statusCode || (isIdentityAbort ? 409 : 500)).json({
+          error: {
+            message: edgeErr.message,
+            code: edgeErr.code || 'PAPER_DELETE_PARTIAL_FAILURE',
+            paperRetained: true,
+            ...(isIdentityAbort ? { retryableAfterFix: true } : { retryable: true }),
+            ...(edgeErr.details ? { details: edgeErr.details } : {}),
+          },
+        });
+      }
+      return res.status(500).json({
+        error: {
+          message: 'Graph edge cleanup failed; the paper was retained and deletion can be safely retried.',
+          code: 'PAPER_DELETE_PARTIAL_FAILURE',
+          paperRetained: true,
+          retryable: true,
+        },
+      });
+    }
+
+    // 3. Clean up collection references before deleting the paper.
     // This ensures that if collection cleanup fails, we do not leave orphaned references
     // and the operation can be retried because the paper is not prematurely removed.
-    const cleanupResult = await Collection.updateMany(
-      { owner: req.user._id, papers: id },
-      { $pull: { papers: id } }
-    );
+    let cleanupResult;
+    try {
+      cleanupResult = await Collection.updateMany(
+        { owner: req.user._id, papers: id },
+        { $pull: { papers: id } }
+      );
+      if (cleanupResult && cleanupResult.acknowledged === false) {
+        throw new Error('Collection cleanup was unacknowledged by the database');
+      }
 
-    if (cleanupResult && cleanupResult.acknowledged === false) {
-      throw new Error('Collection cleanup was unacknowledged by the database');
+      // 4. Delete matching embedding records before removing the Paper document.
+      const embeddingCleanup = await PaperEmbedding.deleteMany({
+        owner: req.user._id,
+        paper: id,
+      });
+      if (embeddingCleanup && embeddingCleanup.acknowledged === false) {
+        throw new Error('Embedding cleanup was unacknowledged by the database');
+      }
+
+      // 5. Delete the paper document
+      const deleteResult = await Paper.deleteOne({
+        _id: id,
+        owner: req.user._id,
+      });
+      if (deleteResult && deleteResult.acknowledged === false) {
+        throw new Error('Paper deletion was unacknowledged by the database');
+      }
+    } catch (cleanupErr) {
+      return res.status(500).json({
+        error: {
+          message:
+            cleanupErr?.message ||
+            'Paper deletion could not be completed; the paper was retained and deletion can be safely retried.',
+          code: 'PAPER_DELETE_PARTIAL_FAILURE',
+          paperRetained: true,
+          retryable: true,
+        },
+      });
     }
-
-    // 3. Delete matching embedding records before removing the Paper document.
-    // If embedding cleanup fails, the Paper remains intact so deletion can be safely retried.
-    const embeddingCleanup = await PaperEmbedding.deleteMany({
-      owner: req.user._id,
-      paper: id,
-    });
-
-    if (embeddingCleanup && embeddingCleanup.acknowledged === false) {
-      throw new Error('Embedding cleanup was unacknowledged by the database');
-    }
-
-    // 4. Delete the paper document
-    await Paper.deleteOne({
-      _id: id,
-      owner: req.user._id,
-    });
 
     return res.status(200).json({
       message: 'Paper deleted successfully',
       id: paper._id.toString(),
+      edgeCleanup,
     });
   } catch (error) {
     next(error);
@@ -1193,5 +1264,226 @@ export async function retryPaperEmbedding(req, res, next) {
     });
   } catch (error) {
     next(error);
+  }
+}
+
+/**
+ * Controller to list all topics associated with an owned paper via GraphEdge topic_membership.
+ * GET /api/papers/:id/topics
+ */
+export async function getPaperTopics(req, res, next) {
+  try {
+    const { id } = req.params;
+
+    if (!id || typeof id !== 'string' || !/^[0-9a-fA-F]{24}$/.test(id) || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        error: {
+          message: 'Invalid paper ID format',
+        },
+      });
+    }
+
+    const paper = await Paper.findOne({
+      _id: id,
+      owner: req.user._id,
+    }).select('_id');
+
+    if (!paper) {
+      return res.status(404).json({
+        error: {
+          message: 'Paper not found',
+        },
+      });
+    }
+
+    const edges = await GraphEdge.find({
+      owner: req.user._id,
+      type: 'topic_membership',
+      sourcePaper: paper._id,
+    })
+      .sort({ createdAt: -1, _id: -1 })
+      .populate({
+        path: 'targetTopic',
+        match: { owner: req.user._id },
+      });
+
+    const topics = edges
+      .map((edge) => edge.targetTopic)
+      .filter((topic) => Boolean(topic))
+      .map((topic) => topic.toJSON());
+
+    return res.status(200).json({
+      topics,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Helper to map citation controller errors consistently.
+ */
+function handleCitationControllerError(error, res, next) {
+  if (
+    error instanceof CitationExtractionError ||
+    error instanceof GraphEdgeError ||
+    error instanceof OpenAlexError ||
+    error instanceof CrossrefError
+  ) {
+    return res.status(error.statusCode || 500).json({
+      error: {
+        message: error.message,
+        ...(error.code ? { code: error.code } : {}),
+        ...(error.details ? { details: error.details } : {}),
+      },
+    });
+  }
+  return next(error);
+}
+
+/**
+ * Controller to list outgoing and/or incoming citations for an owned paper.
+ *
+ * GET /api/papers/:id/citations?direction=all|outgoing|incoming&source=all|user_manual|crossref|openalex&targetType=all|internal|external&page=1&limit=20
+ */
+export async function getPaperCitations(req, res, next) {
+  try {
+    const { id } = req.params;
+    const {
+      direction = 'all',
+      source = 'all',
+      targetType = 'all',
+    } = req.query;
+
+    let page = 1;
+    let limit = 20;
+
+    if (req.query.page !== undefined) {
+      const parsedPage = Number(req.query.page);
+      if (!Number.isInteger(parsedPage) || parsedPage < 1) {
+        return res.status(400).json({
+          error: { message: 'Page parameter must be a positive integer greater than or equal to 1' },
+        });
+      }
+      page = parsedPage;
+    }
+
+    if (req.query.limit !== undefined) {
+      const parsedLimit = Number(req.query.limit);
+      if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 50) {
+        return res.status(400).json({
+          error: { message: 'Limit parameter must be an integer between 1 and 50' },
+        });
+      }
+      limit = parsedLimit;
+    }
+
+    const result = await listPaperCitations({
+      ownerId: req.user._id,
+      paperId: id,
+      direction: String(direction),
+      source: String(source),
+      targetType: String(targetType),
+      page,
+      limit,
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleCitationControllerError(error, res, next);
+  }
+}
+
+/**
+ * Controller for explicit user-triggered citation extraction (max 100 references).
+ *
+ * POST /api/papers/:id/citations/extract
+ */
+export async function extractPaperCitations(req, res, next) {
+  try {
+    const { id } = req.params;
+    const {
+      provider = 'auto',
+      openAlexId = null,
+      dryRun = false,
+    } = req.body || {};
+
+    const result = await extractCitationsForPaperService({
+      ownerId: req.user._id,
+      paperId: id,
+      provider,
+      openAlexId,
+      dryRun,
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleCitationControllerError(error, res, next);
+  }
+}
+
+/**
+ * Controller to manually add an outgoing citation edge (provenance.source = 'user_manual').
+ *
+ * POST /api/papers/:id/citations
+ */
+export async function addPaperCitation(req, res, next) {
+  try {
+    const { id } = req.params;
+    const result = await addManualCitationForPaper({
+      ownerId: req.user._id,
+      paperId: id,
+      payload: req.body || {},
+    });
+
+    return res.status(result.created ? 201 : 200).json(result);
+  } catch (error) {
+    return handleCitationControllerError(error, res, next);
+  }
+}
+
+/**
+ * Controller to remove a single outgoing or incoming citation edge for an owned paper.
+ *
+ * DELETE /api/papers/:id/citations/:edgeId
+ */
+export async function removePaperCitation(req, res, next) {
+  try {
+    const { id, edgeId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: { message: 'Invalid paper ID format' } });
+    }
+    if (!mongoose.Types.ObjectId.isValid(edgeId)) {
+      return res.status(400).json({ error: { message: 'Invalid citation edge ID format' } });
+    }
+
+    const paper = await Paper.findOne({ _id: id, owner: req.user._id }).select('_id');
+    if (!paper) {
+      return res.status(404).json({ error: { message: 'Paper not found' } });
+    }
+
+    const edge = await GraphEdge.findOne({
+      _id: edgeId,
+      owner: req.user._id,
+      type: 'cites',
+      $or: [{ sourcePaper: paper._id }, { targetPaper: paper._id }],
+    }).select('_id sourcePaper targetPaper');
+
+    if (!edge) {
+      return res.status(404).json({ error: { message: 'Citation not found for this paper' } });
+    }
+
+    const direction = edge.sourcePaper.toString() === paper._id.toString() ? 'outgoing' : 'incoming';
+    await deleteEdge({ ownerId: req.user._id, edgeId: edge._id });
+
+    return res.status(200).json({
+      message: 'Citation removed successfully',
+      edgeId: edge._id.toString(),
+      paperId: paper._id.toString(),
+      direction,
+    });
+  } catch (error) {
+    return handleCitationControllerError(error, res, next);
   }
 }

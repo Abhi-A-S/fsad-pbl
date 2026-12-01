@@ -8,6 +8,11 @@ import {
   createPaper,
   listPapers,
   getPaperEnrichmentSuggestions,
+  getPaperTopics,
+  getPaperCitations,
+  extractPaperCitations,
+  addPaperCitation,
+  removePaperCitation,
   getPaperById,
   updatePaper,
   deletePaper,
@@ -49,6 +54,41 @@ router.get('/', authenticate, listPapers);
  * @access  Private (Authenticated users only)
  */
 router.get('/:id/enrich-suggestions', authenticate, getPaperEnrichmentSuggestions);
+
+/**
+ * @route   GET /api/papers/:id/topics
+ * @desc    List topics associated with an owned paper via GraphEdge topic_membership
+ * @access  Private (Authenticated users only)
+ */
+router.get('/:id/topics', authenticate, getPaperTopics);
+
+/**
+ * @route   GET /api/papers/:id/citations
+ * @desc    List outgoing and/or incoming citations for an owned paper
+ * @access  Private (Authenticated users only)
+ */
+router.get('/:id/citations', authenticate, getPaperCitations);
+
+/**
+ * @route   POST /api/papers/:id/citations/extract
+ * @desc    Explicitly extract outgoing references (max 100) from OpenAlex/Crossref
+ * @access  Private (Authenticated users only)
+ */
+router.post('/:id/citations/extract', authenticate, extractPaperCitations);
+
+/**
+ * @route   POST /api/papers/:id/citations
+ * @desc    Manually add an outgoing citation (internal paper or external reference)
+ * @access  Private (Authenticated users only)
+ */
+router.post('/:id/citations', authenticate, addPaperCitation);
+
+/**
+ * @route   DELETE /api/papers/:id/citations/:edgeId
+ * @desc    Remove a single outgoing or incoming citation edge
+ * @access  Private (Authenticated users only)
+ */
+router.delete('/:id/citations/:edgeId', authenticate, removePaperCitation);
 
 /**
  * @route   POST /api/papers/:id/embedding/retry

@@ -1,3 +1,4 @@
+import { stopMongodProcess, closeHttpServer } from '../helpers/stopMongodProcess.js';
 import { describe, it, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -63,10 +64,8 @@ async function teardownDatabaseConnection() {
     }
   } catch {}
 
-  if (mongodProcess) {
-    mongodProcess.kill('SIGTERM');
-    await new Promise((r) => setTimeout(r, 500));
-  }
+  await stopMongodProcess(mongodProcess);
+  mongodProcess = null;
 
   try {
     rmSync(TEST_DB_PATH, { recursive: true, force: true });
@@ -108,9 +107,8 @@ describe('POST /api/papers Integration Tests', () => {
   });
 
   after(async () => {
-    if (serverInstance) {
-      await new Promise((resolve) => serverInstance.close(resolve));
-    }
+    await closeHttpServer(serverInstance);
+    serverInstance = null;
     await teardownDatabaseConnection();
   });
 
