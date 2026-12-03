@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { normalizeDoi, validateDoi } from '../utils/doiUtils.js';
 
 const paperSchema = new mongoose.Schema(
   {
@@ -52,23 +53,28 @@ const paperSchema = new mongoose.Schema(
       required: false,
       trim: true,
       lowercase: true,
-      // Normalize DOI: strip URL prefixes and coerce empty strings to undefined
+      // Normalize DOI consistently across lookup and persistence
       set: function (val) {
-        if (!val || typeof val !== 'string') return undefined;
-        const cleaned = val
-          .trim()
-          .toLowerCase()
-          .replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')
-          .replace(/^doi:\s*/i, '');
+        const cleaned = normalizeDoi(val);
         return cleaned.length > 0 ? cleaned : undefined;
       },
       validate: {
         validator: function (val) {
           if (!val) return true; // Optional field (for manual papers)
-          // Relaxed DOI regex: prefix 10.<prefix>/ followed by non-whitespace characters (supporting punctuation)
-          return /^10\.\d{4,9}\/\S+$/i.test(val);
+          return validateDoi(val);
         },
         message: 'Please provide a valid DOI (must start with 10.<prefix>/)',
+      },
+    },
+    arxivId: {
+      type: String,
+      required: false,
+      trim: true,
+      maxlength: [50, 'arXiv identifier cannot exceed 50 characters'],
+      set: function (val) {
+        if (!val || typeof val !== 'string') return undefined;
+        const cleaned = val.trim().replace(/^arxiv:\s*/i, '');
+        return cleaned.length > 0 ? cleaned : undefined;
       },
     },
     year: {

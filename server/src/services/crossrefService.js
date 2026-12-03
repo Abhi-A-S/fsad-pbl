@@ -1,4 +1,7 @@
 import { config } from '../config/env.js';
+import { normalizeDoi, validateDoi } from '../utils/doiUtils.js';
+
+export { normalizeDoi, validateDoi };
 
 /**
  * Service for querying and parsing metadata from Crossref's public REST API.
@@ -17,34 +20,42 @@ export class CrossrefError extends Error {
 }
 
 /**
- * Normalizes a DOI string:
- * - Trims whitespace
- * - Converts to lowercase
- * - Strips leading URL prefixes (https://doi.org/, http://dx.doi.org/, etc.)
- * - Strips leading "doi:" prefix
+ * Decodes common XML/HTML named and numeric (decimal/hex) entities in abstract or title text.
  *
- * @param {string} doi
+ * @param {string} text
  * @returns {string}
  */
-export function normalizeDoi(doi) {
-  if (!doi || typeof doi !== 'string') return '';
-  return doi
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')
-    .replace(/^doi:\s*/i, '');
-}
-
-/**
- * Validates a normalized DOI structure.
- * Standard syntax: 10.<prefix>/<suffix> where prefix is 4-9 digits and suffix is non-whitespace.
- *
- * @param {string} doi
- * @returns {boolean}
- */
-export function validateDoi(doi) {
-  if (!doi || typeof doi !== 'string') return false;
-  return /^10\.\d{4,9}\/\S+$/i.test(doi);
+export function decodeXmlEntities(text) {
+  if (!text || typeof text !== 'string') return '';
+  return text.replace(
+    /&(amp|lt|gt|quot|apos|nbsp|#(\d+)|#x([0-9a-f]+));/gi,
+    (match, entity, dec, hex) => {
+      if (dec !== undefined) {
+        const code = Number.parseInt(dec, 10);
+        return code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+      }
+      if (hex !== undefined) {
+        const code = Number.parseInt(hex, 16);
+        return code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+      }
+      switch (entity.toLowerCase()) {
+        case 'amp':
+          return '&';
+        case 'lt':
+          return '<';
+        case 'gt':
+          return '>';
+        case 'quot':
+          return '"';
+        case 'apos':
+          return "'";
+        case 'nbsp':
+          return ' ';
+        default:
+          return match;
+      }
+    }
+  );
 }
 
 /**
@@ -55,8 +66,7 @@ export function validateDoi(doi) {
  */
 export function stripJatsXml(xmlText) {
   if (!xmlText || typeof xmlText !== 'string') return '';
-  return xmlText
-    .replace(/<[^>]+>/g, ' ')
+  return decodeXmlEntities(xmlText.replace(/<[^>]+>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim();
 }

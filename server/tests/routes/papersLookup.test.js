@@ -180,6 +180,13 @@ describe('GET /api/papers/lookup Integration Tests', () => {
       };
 
       globalThis.fetch = async (url, options) => {
+        if (url.includes('doi.org/doiRA/')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [{ DOI: '10.1038/mock', RA: 'Crossref' }],
+          };
+        }
         if (url.includes('api.crossref.org')) {
           return {
             ok: true,
@@ -228,6 +235,13 @@ describe('GET /api/papers/lookup Integration Tests', () => {
       };
 
       globalThis.fetch = async (url, options) => {
+        if (url.includes('doi.org/doiRA/')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [{ DOI: '10.1038/mock', RA: 'Crossref' }],
+          };
+        }
         if (url.includes('api.crossref.org')) {
           return {
             ok: true,
@@ -255,6 +269,13 @@ describe('GET /api/papers/lookup Integration Tests', () => {
   describe('Crossref Upstream Error Handling', () => {
     it('returns 404 when Crossref returns 404 (DOI not found)', async () => {
       globalThis.fetch = async (url, options) => {
+        if (url.includes('doi.org/doiRA/')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [{ DOI: '10.1038/mock', RA: 'Crossref' }],
+          };
+        }
         if (url.includes('api.crossref.org')) {
           return { ok: false, status: 404 };
         }
@@ -272,6 +293,13 @@ describe('GET /api/papers/lookup Integration Tests', () => {
 
     it('returns 429 when Crossref rate limit is exceeded', async () => {
       globalThis.fetch = async (url, options) => {
+        if (url.includes('doi.org/doiRA/')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [{ DOI: '10.1038/mock', RA: 'Crossref' }],
+          };
+        }
         if (url.includes('api.crossref.org')) {
           return { ok: false, status: 429 };
         }
@@ -289,6 +317,13 @@ describe('GET /api/papers/lookup Integration Tests', () => {
 
     it('returns 502 when Crossref servers return 500 or 503', async () => {
       globalThis.fetch = async (url, options) => {
+        if (url.includes('doi.org/doiRA/')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [{ DOI: '10.1038/mock', RA: 'Crossref' }],
+          };
+        }
         if (url.includes('api.crossref.org')) {
           return { ok: false, status: 503 };
         }
@@ -306,6 +341,13 @@ describe('GET /api/papers/lookup Integration Tests', () => {
 
     it('returns 502 when Crossref network connection fails', async () => {
       globalThis.fetch = async (url, options) => {
+        if (url.includes('doi.org/doiRA/')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [{ DOI: '10.1038/mock', RA: 'Crossref' }],
+          };
+        }
         if (url.includes('api.crossref.org')) {
           throw new TypeError('fetch failed');
         }
@@ -323,6 +365,13 @@ describe('GET /api/papers/lookup Integration Tests', () => {
 
     it('returns 504 when Crossref request times out', async () => {
       globalThis.fetch = async (url, options) => {
+        if (url.includes('doi.org/doiRA/')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [{ DOI: '10.1038/mock', RA: 'Crossref' }],
+          };
+        }
         if (url.includes('api.crossref.org')) {
           const timeoutErr = new Error('The operation was aborted');
           timeoutErr.name = 'TimeoutError';
@@ -342,6 +391,13 @@ describe('GET /api/papers/lookup Integration Tests', () => {
 
     it('returns 502 when Crossref response is malformed non-JSON', async () => {
       globalThis.fetch = async (url, options) => {
+        if (url.includes('doi.org/doiRA/')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [{ DOI: '10.1038/mock', RA: 'Crossref' }],
+          };
+        }
         if (url.includes('api.crossref.org')) {
           return {
             ok: true,
@@ -390,6 +446,13 @@ describe('GET /api/papers/lookup Integration Tests', () => {
       };
 
       globalThis.fetch = async (url, options) => {
+        if (url.includes('doi.org/doiRA/')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [{ DOI: '10.1038/mock', RA: 'Crossref' }],
+          };
+        }
         if (url.includes('api.crossref.org')) {
           return {
             ok: true,
@@ -435,6 +498,13 @@ describe('GET /api/papers/lookup Integration Tests', () => {
       };
 
       globalThis.fetch = async (url, options) => {
+        if (url.includes('doi.org/doiRA/')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [{ DOI: '10.1038/mock', RA: 'Crossref' }],
+          };
+        }
         if (url.includes('api.crossref.org')) {
           return {
             ok: true,
@@ -476,6 +546,13 @@ describe('GET /api/papers/lookup Integration Tests', () => {
       };
 
       globalThis.fetch = async (url, options) => {
+        if (url.includes('doi.org/doiRA/')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [{ DOI: '10.1038/mock', RA: 'Crossref' }],
+          };
+        }
         if (url.includes('api.crossref.org')) {
           return {
             ok: true,
@@ -518,6 +595,13 @@ describe('GET /api/papers/lookup Integration Tests', () => {
       };
 
       globalThis.fetch = async (url, options) => {
+        if (url.includes('doi.org/doiRA/')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [{ DOI: '10.1038/mock', RA: 'Crossref' }],
+          };
+        }
         if (url.includes('api.crossref.org')) {
           return {
             ok: true,
@@ -543,6 +627,115 @@ describe('GET /api/papers/lookup Integration Tests', () => {
       assert.strictEqual(body.paper.abstract, 'Full abstract already present');
       assert.strictEqual(body.enrichment.status, 'skipped');
       assert.deepStrictEqual(body.enrichment.supplementedFields, []);
+    });
+  });
+
+  describe('DataCite & arXiv DOI Resolution Integration (10.48550/arXiv.1706.03762)', () => {
+    const mockDataCitePayload = {
+      data: {
+        id: '10.48550/arxiv.1706.03762',
+        type: 'dois',
+        attributes: {
+          doi: '10.48550/arxiv.1706.03762',
+          identifiers: [{ identifier: '1706.03762', identifierType: 'arXiv' }],
+          titles: [{ title: 'Attention Is All You Need' }],
+          creators: [
+            { givenName: 'Ashish', familyName: 'Vaswani', nameType: 'Personal' },
+            { givenName: 'Noam', familyName: 'Shazeer', nameType: 'Personal' },
+          ],
+          descriptions: [
+            {
+              descriptionType: 'Abstract',
+              description: 'The dominant sequence transduction models are based on complex recurrent networks.',
+            },
+          ],
+          dates: [{ date: '2017-06-12T17:57:34Z', dateType: 'Submitted', dateInformation: 'v1' }],
+          publicationYear: 2017,
+          publisher: 'arXiv',
+          url: 'https://arxiv.org/abs/1706.03762',
+        },
+      },
+    };
+
+    const mockOpenAlexPayload = {
+      id: 'https://openalex.org/W2626778328',
+      primary_location: {
+        source: { display_name: 'neural information processing systems' },
+      },
+    };
+
+    it('resolves both https://doi.org/... and bare DataCite arXiv DOIs without hitting Crossref, and preserves arxivId on POST /api/papers', async () => {
+      let crossrefCalls = 0;
+
+      globalThis.fetch = async (url, options) => {
+        if (url.includes('doi.org/doiRA/')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [{ DOI: '10.48550/arXiv.1706.03762', RA: 'DataCite' }],
+          };
+        }
+        if (url.includes('api.crossref.org')) {
+          crossrefCalls += 1;
+          return { ok: false, status: 404 };
+        }
+        if (url.includes('api.datacite.org/dois/')) {
+          return { ok: true, status: 200, json: async () => mockDataCitePayload };
+        }
+        if (url.includes('api.openalex.org')) {
+          return { ok: true, status: 200, json: async () => mockOpenAlexPayload };
+        }
+        return originalFetch(url, options);
+      };
+
+      const urlInputRes = await fetch(
+        `${baseUrl}/api/papers/lookup?doi=${encodeURIComponent('https://doi.org/10.48550/arXiv.1706.03762/?utm=1#sec')}`,
+        { headers: { Cookie: authCookie } }
+      );
+      assert.strictEqual(urlInputRes.status, 200);
+      const urlBody = await urlInputRes.json();
+
+      const bareInputRes = await fetch(
+        `${baseUrl}/api/papers/lookup?doi=${encodeURIComponent('10.48550/arXiv.1706.03762')}`,
+        { headers: { Cookie: authCookie } }
+      );
+      assert.strictEqual(bareInputRes.status, 200);
+      const bareBody = await bareInputRes.json();
+
+      assert.strictEqual(crossrefCalls, 0);
+      for (const body of [urlBody, bareBody]) {
+        assert.strictEqual(body.paper.title, 'Attention Is All You Need');
+        assert.strictEqual(body.paper.doi, '10.48550/arxiv.1706.03762');
+        assert.strictEqual(body.paper.arxivId, '1706.03762');
+        assert.strictEqual(body.paper.venue, 'neural information processing systems');
+        assert.strictEqual(body.enrichment.primaryProvider, 'datacite');
+      }
+
+      // Persist resolved paper via POST /api/papers and verify duplicate DOI check across URL variants
+      const saveRes = await fetch(`${baseUrl}/api/papers`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: authCookie,
+        },
+        body: JSON.stringify(bareBody.paper),
+      });
+      assert.strictEqual(saveRes.status, 201);
+      const savedBody = await saveRes.json();
+      assert.strictEqual(savedBody.paper.arxivId, '1706.03762');
+
+      const dupRes = await fetch(`${baseUrl}/api/papers`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: authCookie,
+        },
+        body: JSON.stringify({
+          ...urlBody.paper,
+          doi: 'https://doi.org/10.48550/arXiv.1706.03762/',
+        }),
+      });
+      assert.strictEqual(dupRes.status, 409);
     });
   });
 });

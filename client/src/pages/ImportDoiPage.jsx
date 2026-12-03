@@ -42,6 +42,7 @@ export default function ImportDoiPage() {
       authors: [],
       abstract: '',
       doi: initialDoi || '',
+      arxivId: '',
       year: '',
       publicationDate: '',
       venue: '',
@@ -86,6 +87,7 @@ export default function ImportDoiPage() {
           authors: Array.isArray(res.data.authors) ? res.data.authors : [],
           abstract: res.data.abstract || '',
           doi: res.data.doi || cleanDoi,
+          arxivId: res.data.arxivId || '',
           year: res.data.year || '',
           publicationDate: res.data.publicationDate || '',
           venue: res.data.venue || '',
@@ -95,11 +97,12 @@ export default function ImportDoiPage() {
         });
       } else {
         const errorMsg =
-          res.status === 404
-            ? 'DOI not found in Crossref. Please verify the DOI or enter the paper manually.'
+          res.error ||
+          (res.status === 404
+            ? 'DOI not found. Please verify the DOI or enter the paper manually.'
             : res.status === 429
-            ? 'Crossref rate limit exceeded. Please wait a moment and try again.'
-            : res.error || 'Failed to resolve DOI metadata. Please verify or enter manually.';
+            ? 'Metadata provider rate limit exceeded. Please wait a moment and try again.'
+            : 'Failed to resolve DOI metadata. Please verify or enter manually.');
         setLookupError(errorMsg);
       }
     } catch (err) {
@@ -164,6 +167,10 @@ export default function ImportDoiPage() {
 
     if (metadata.doi && typeof metadata.doi === 'string' && metadata.doi.trim()) {
       payload.doi = metadata.doi.trim();
+    }
+
+    if (metadata.arxivId && typeof metadata.arxivId === 'string' && metadata.arxivId.trim()) {
+      payload.arxivId = metadata.arxivId.trim();
     }
 
     if (metadata.year !== '' && metadata.year !== null && metadata.year !== undefined) {
@@ -238,7 +245,7 @@ export default function ImportDoiPage() {
           Publication Ingestion & Cataloging
         </h1>
         <p className="text-sm text-stone-500 mt-1">
-          Import scholarly literature via Crossref DOI lookup or enter bibliographic records manually.
+          Import scholarly literature via DOI lookup (Crossref, DataCite, arXiv & OpenAlex) or enter bibliographic records manually.
         </p>
 
         {/* Mode Selector Tabs */}
@@ -276,7 +283,7 @@ export default function ImportDoiPage() {
           <div className="p-3.5 bg-amber-50/70 border border-amber-200/80 rounded-lg flex items-start gap-3 text-xs text-amber-900">
             <Sparkles className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
             <div>
-              <span className="font-semibold block">Live Crossref Metadata Resolution</span>
+              <span className="font-semibold block">Live Multi-Agency DOI Metadata Resolution</span>
               <span>
                 Enter a published DOI (e.g.{' '}
                 <code className="font-mono font-medium px-1 bg-amber-100/60 rounded">
@@ -284,9 +291,9 @@ export default function ImportDoiPage() {
                 </code>{' '}
                 or{' '}
                 <code className="font-mono font-medium px-1 bg-amber-100/60 rounded">
-                  10.1145/3065386
+                  10.48550/arXiv.1706.03762
                 </code>
-                ) to fetch peer-reviewed metadata. You will be able to review and modify any field before saving to your library.
+                ) to fetch peer-reviewed metadata across Crossref, DataCite, arXiv, and OpenAlex. You will be able to review and modify any field before saving to your library.
               </span>
             </div>
           </div>
@@ -374,9 +381,16 @@ export default function ImportDoiPage() {
                   : 'Review and modify resolved values prior to persistent cataloging.'}
               </p>
             </div>
-            <span className="text-xs font-mono px-2 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
-              {entryMode === 'manual' ? 'Manual Record' : 'Ready for Review'}
-            </span>
+            <div className="flex items-center gap-2">
+              {metadata.arxivId && (
+                <span className="text-xs font-mono px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded">
+                  arXiv: {metadata.arxivId}
+                </span>
+              )}
+              <span className="text-xs font-mono px-2 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
+                {entryMode === 'manual' ? 'Manual Record' : 'Ready for Review'}
+              </span>
+            </div>
           </div>
 
           {saveError && (

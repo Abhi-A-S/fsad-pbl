@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { paperApi, PaperApiError } from '../services/paperApi.js';
 import { collectionApi, CollectionApiError } from '../services/collectionApi.js';
 import { useAuth } from './AuthContext.jsx';
+import { normalizeClientDoi } from '../utils/doiUtils.js';
 
 const LibraryContext = createContext();
 
@@ -226,8 +227,9 @@ export function LibraryProvider({ children }) {
   const checkDuplicateDoi = useCallback(
     (doi) => {
       if (!doi || typeof doi !== 'string') return false;
-      const clean = doi.trim().toLowerCase();
-      return papers.some((p) => p.doi && p.doi.trim().toLowerCase() === clean);
+      const clean = normalizeClientDoi(doi);
+      if (!clean) return false;
+      return papers.some((p) => p.doi && normalizeClientDoi(p.doi) === clean);
     },
     [papers]
   );

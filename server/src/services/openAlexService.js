@@ -149,8 +149,14 @@ export function parseOpenAlexWork(work, normalizedDoi = '') {
     }
   }
 
-  // Resolved DOI
+  // Resolved DOI & optional arXiv ID
   const resolvedDoi = normalizedDoi || (work.doi ? normalizeDoi(work.doi) : '');
+  let arxivId = '';
+  const rawArxiv = work.ids?.arxiv;
+  if (typeof rawArxiv === 'string' && rawArxiv.trim()) {
+    const m = /arxiv\.org\/(?:abs|pdf)\/([^\s?#]+?)(?:\.pdf)?$/i.exec(rawArxiv.trim());
+    arxivId = m ? m[1].trim() : rawArxiv.trim().replace(/^arxiv:\s*/i, '');
+  }
 
   // URL: primary_location.landing_page_url, fallback to work.doi or canonical doi.org URL
   let url = '';
@@ -166,6 +172,7 @@ export function parseOpenAlexWork(work, normalizedDoi = '') {
     authors,
     abstract,
     doi: resolvedDoi,
+    ...(arxivId ? { arxivId } : {}),
     year,
     publicationDate,
     venue,

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   normalizeDoi,
   validateDoi,
+  decodeXmlEntities,
   stripJatsXml,
   extractDateInfo,
   parseCrossrefResponse,
@@ -10,6 +11,8 @@ import {
   getCrossrefUserAgent,
   CrossrefError,
 } from '../../src/services/crossrefService.js';
+import { normalizeDoi as normalizeGraphEdgeDoi } from '../../src/models/GraphEdge.js';
+import { Paper } from '../../src/models/Paper.js';
 
 describe('Crossref Service Unit Tests', () => {
   const originalFetch = globalThis.fetch;
@@ -34,6 +37,18 @@ describe('Crossref Service Unit Tests', () => {
       );
       assert.strictEqual(
         normalizeDoi('  10.48550/arXiv.1706.03762  '),
+        '10.48550/arxiv.1706.03762'
+      );
+      assert.strictEqual(
+        normalizeDoi('https://doi.org/10.48550/arXiv.1706.03762/'),
+        '10.48550/arxiv.1706.03762'
+      );
+      assert.strictEqual(
+        normalizeDoi('https://doi.org/10.48550/arXiv.1706.03762/?utm_source=test#abstract'),
+        '10.48550/arxiv.1706.03762'
+      );
+      assert.strictEqual(
+        normalizeDoi('10.48550/arXiv.1706.03762/'),
         '10.48550/arxiv.1706.03762'
       );
     });
@@ -64,10 +79,10 @@ describe('Crossref Service Unit Tests', () => {
 
   describe('stripJatsXml', () => {
     it('strips JATS XML / HTML tags and normalizes whitespace', () => {
-      const xml = '<jats:p>Deep learning allows computational models with <jats:italic>multiple</jats:italic> processing layers.</jats:p>';
+      const xml = '<jats:p>Deep learning allows &amp; models with <jats:italic>multiple</jats:italic> layers.</jats:p>';
       assert.strictEqual(
         stripJatsXml(xml),
-        'Deep learning allows computational models with multiple processing layers.'
+        'Deep learning allows & models with multiple layers.'
       );
     });
 
@@ -371,6 +386,40 @@ describe('Crossref Service Unit Tests', () => {
       assert.strictEqual(getCrossrefUserAgent('@missingusername.com'), 'ResearchForge/0.1.0');
       assert.strictEqual(getCrossrefUserAgent('missingdomain@'), 'ResearchForge/0.1.0');
       assert.strictEqual(getCrossrefUserAgent('plainaddress'), 'ResearchForge/0.1.0');
+    });
+  });
+
+  describe('URL-encoded DOIs, GraphEdge/Paper consistency, and numeric XML entities', () => {
+    it('decodes URL-encoded DOIs safely and handles malformed percent-encoding without crashing', () => {
+      assert.strictEqual(normalizeDoi('10.48550%2FarXiv.1706.03762'), '10.48550/arxiv.1706.03762');
+      assert.strictEqual(
+        normalizeDoi('https://doi.org/10.48550%2FarXiv.1706.03762/?utm=1#top'),
+        '10.48550/arxiv.1706.03762'
+      );
+      assert.strictEqual(normalizeDoi('10.1000/100%ZZ'), '10.1000/100%zz');
+      assert.strictEqual(validateDoi(normalizeDoi('10.48550%2FarXiv.1706.03762')), true);
+    });
+
+    it('keeps GraphEdge and Paper DOI normalization consistent across URL, query, and encoded variants', () => {
+      const variants = [
+        '10.48550/arXiv.1706.03762',
+        'https://doi.org/10.48550/arXiv.1706.03762/?ref=1#sec',
+        'https://dx.doi.org/10.48550%2FarXiv.1706.03762/',
+        'doi:10.48550%2FarXiv.1706.03762',
+      ];
+      for (const raw of variants) {
+        const paper = new Paper({ title: 'T', authors: ['A'], doi: raw });
+        assert.strictEqual(paper.doi, '10.48550/arxiv.1706.03762');
+        assert.strictEqual(normalizeGraphEdgeDoi(raw), '10.48550/arxiv.1706.03762');
+      }
+      assert.strictEqual(normalizeGraphEdgeDoi('not-a-doi'), null);
+    });
+
+    it('decodes decimal and hexadecimal numeric XML entities safely', () => {
+      assert.strictEqual(
+        decodeXmlEntities('It&#8217;s a &#x201C;test&#x201D; &amp;lt;tag&amp;gt; &#99999999;'),
+        'It\u2019s a \u201Ctest\u201D &lt;tag&gt; &#99999999;'
+      );
     });
   });
 });

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
+import { DOI_REGEX, normalizeAndValidateDoi } from '../utils/doiUtils.js';
 
 export const EDGE_TYPES = ['cites', 'semantic_similarity', 'topic_membership'];
 export const PROVENANCE_SOURCES = [
@@ -15,8 +16,6 @@ export const ALLOWED_PROVENANCE_BY_TYPE = Object.freeze({
   semantic_similarity: ['embedding_cosine'],
   topic_membership: ['user_manual', 'converted_tag'],
 });
-
-const DOI_REGEX = /^10\.\d{4,9}\/\S+$/i;
 
 /**
  * Normalizes citation text using Unicode-aware NFKD normalization, combining-mark
@@ -43,14 +42,7 @@ export function normalizeCitationText(value) {
  * @returns {string|null}
  */
 export function normalizeDoi(value) {
-  if (typeof value !== 'string') return null;
-  const cleaned = value
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')
-    .replace(/^doi:\s*/i, '');
-  if (!cleaned || !DOI_REGEX.test(cleaned)) return null;
-  return cleaned;
+  return normalizeAndValidateDoi(value);
 }
 
 /**

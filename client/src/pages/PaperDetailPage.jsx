@@ -457,6 +457,11 @@ export default function PaperDetailPage() {
                 DOI: {paper.doi}
               </span>
             )}
+            {paper.arxivId && (
+              <span className="font-mono text-xs px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded">
+                arXiv: {paper.arxivId}
+              </span>
+            )}
             {paper.publicationDate && (
               <span className="font-mono text-xs text-stone-400">
                 Published: {new Date(paper.publicationDate).toLocaleDateString()}
