@@ -151,8 +151,8 @@ describe('ImportDoiPage (DOI Import & Manual Entry)', () => {
     expect(submittedPayload.doi).toBe('10.1234/test.doi');
   });
 
-  it('displays error banner when DOI is not found in Crossref (404)', async () => {
-    const notFoundError = new Error('Publication not found in Crossref');
+  it('displays backend error message when DOI lookup fails with 404', async () => {
+    const notFoundError = new Error('DOI not found in the global DOI registry. Please verify or enter manually.');
     notFoundError.status = 404;
     paperApi.lookupDoi.mockRejectedValueOnce(notFoundError);
 
@@ -166,10 +166,59 @@ describe('ImportDoiPage (DOI Import & Manual Entry)', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/doi not found in crossref\. please verify the doi or enter the paper manually\./i)
+        screen.getByText(/doi not found in the global doi registry/i)
       ).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: /enter manually instead/i })).toBeInTheDocument();
+  });
+
+  it('preserves arXiv identifier badge and submits arxivId cleanly when importing a DataCite/arXiv DOI', async () => {
+    paperApi.getPapers.mockResolvedValue({
+      papers: [{ id: 'existing-1', title: 'Existing', doi: '10.1038/existing' }],
+      pagination: { total: 1 },
+    });
+
+    paperApi.lookupDoi.mockResolvedValueOnce({
+      paper: {
+        title: 'Attention Is All You Need',
+        authors: ['Ashish Vaswani'],
+        abstract: 'Transformer architecture abstract.',
+        doi: '10.48550/arxiv.1706.03762',
+        arxivId: '1706.03762',
+        year: 2017,
+        url: 'https://arxiv.org/abs/1706.03762',
+      },
+    });
+    paperApi.createPaper.mockResolvedValueOnce({
+      paper: { id: 'p-arxiv', title: 'Attention Is All You Need', doi: '10.48550/arxiv.1706.03762', arxivId: '1706.03762' },
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<ImportDoiPage />);
+
+    // Also verifies client-side duplicate detection normalizes URL vs bare DOI
+    const doiInput = screen.getByPlaceholderText('10.xxxx/xxxxx');
+    await user.clear(doiInput);
+    await user.type(doiInput, 'https://doi.org/10.1038/existing/');
+    await user.click(screen.getByRole('button', { name: /lookup metadata/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/already exists in your library/i)).toBeInTheDocument();
+    });
+
+    // Import valid DataCite/arXiv DOI URL
+    await user.clear(doiInput);
+    await user.type(doiInput, 'https://doi.org/10.48550/arXiv.1706.03762/');
+    await user.click(screen.getByRole('button', { name: /lookup metadata/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('arXiv: 1706.03762')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /confirm & save to library/i }));
+    await waitFor(() => {
+      expect(paperApi.createPaper).toHaveBeenCalledTimes(1);
+    });
+    expect(paperApi.createPaper.mock.calls[0][0].arxivId).toBe('1706.03762');
   });
 
   it('switches to manual entry mode and allows saving without DOI', async () => {
@@ -396,5 +445,36 @@ describe('ImportDoiPage (DOI Import & Manual Entry)', () => {
 
     expect(collectionApi.addPaperToCollection).not.toHaveBeenCalled();
     expect(screen.getByText(/added to library! redirecting/i)).toBeInTheDocument();
+  });
+
+  it('detects duplicate DOIs across URL-encoded, trailing-slash, and bare DOI formats', async () => {
+    paperApi.getPapers.mockResolvedValueOnce({
+      papers: [
+        {
+          id: 'existing-1',
+          title: 'Attention Is All You Need',
+          authors: ['Ashish Vaswani'],
+          doi: '10.48550/arxiv.1706.03762',
+        },
+      ],
+      pagination: { total: 1, totalPages: 1, page: 1, limit: 100 },
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<ImportDoiPage />);
+
+    await waitFor(() => {
+      expect(paperApi.getPapers).toHaveBeenCalledTimes(1);
+    });
+
+    const doiInput = screen.getByPlaceholderText('10.xxxx/xxxxx');
+    await user.clear(doiInput);
+    await user.type(doiInput, 'https://doi.org/10.48550%2FarXiv.1706.03762/?utm=1#top');
+    await user.click(screen.getByRole('button', { name: /lookup metadata/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/already exists in your library/i)).toBeInTheDocument();
+    });
+    expect(paperApi.lookupDoi).not.toHaveBeenCalled();
   });
 });

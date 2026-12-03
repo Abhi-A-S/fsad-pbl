@@ -6,7 +6,12 @@ import {
   getPaperEnrichmentSuggestions,
 } from '../../src/services/metadataEnrichmentService.js';
 import { CrossrefError } from '../../src/services/crossrefService.js';
+import { DataCiteError } from '../../src/services/dataciteService.js';
 import { OpenAlexError } from '../../src/services/openAlexService.js';
+
+function raCrossrefResponse(doi = '10.1038/nature12345') {
+  return { ok: true, status: 200, json: async () => [{ DOI: doi, RA: 'Crossref' }] };
+}
 
 describe('Metadata Enrichment Service Unit Tests', () => {
   const originalFetch = globalThis.fetch;
@@ -42,6 +47,9 @@ describe('Metadata Enrichment Service Unit Tests', () => {
     };
 
     globalThis.fetch = async (url) => {
+      if (url.includes('doi.org/doiRA/')) {
+        return raCrossrefResponse('10.1038/nature12345');
+      }
       if (url.includes('api.crossref.org')) {
         return {
           ok: true,
@@ -92,6 +100,9 @@ describe('Metadata Enrichment Service Unit Tests', () => {
     };
 
     globalThis.fetch = async (url) => {
+      if (url.includes('doi.org/doiRA/')) {
+        return raCrossrefResponse('10.1038/nature12345');
+      }
       if (url.includes('api.crossref.org')) {
         return {
           ok: true,
@@ -137,6 +148,9 @@ describe('Metadata Enrichment Service Unit Tests', () => {
     };
 
     globalThis.fetch = async (url) => {
+      if (url.includes('doi.org/doiRA/')) {
+        return raCrossrefResponse('10.1038/nature12345');
+      }
       if (url.includes('api.crossref.org')) {
         return {
           ok: true,
@@ -180,6 +194,9 @@ describe('Metadata Enrichment Service Unit Tests', () => {
     };
 
     globalThis.fetch = async (url) => {
+      if (url.includes('doi.org/doiRA/')) {
+        return raCrossrefResponse('10.1038/nature12345');
+      }
       if (url.includes('api.crossref.org')) {
         return {
           ok: true,
@@ -231,6 +248,9 @@ describe('Metadata Enrichment Service Unit Tests', () => {
     };
 
     globalThis.fetch = async (url) => {
+      if (url.includes('doi.org/doiRA/')) {
+        return raCrossrefResponse('10.1038/nature12345');
+      }
       if (url.includes('api.crossref.org')) {
         return {
           ok: true,
@@ -280,6 +300,9 @@ describe('Metadata Enrichment Service Unit Tests', () => {
     };
 
     globalThis.fetch = async (url) => {
+      if (url.includes('doi.org/doiRA/')) {
+        return raCrossrefResponse('10.1038/nature12345');
+      }
       if (url.includes('api.crossref.org')) {
         return {
           ok: true,
@@ -313,6 +336,9 @@ describe('Metadata Enrichment Service Unit Tests', () => {
     };
 
     globalThis.fetch = async (url) => {
+      if (url.includes('doi.org/doiRA/')) {
+        return raCrossrefResponse('10.1038/nature12345');
+      }
       if (url.includes('api.crossref.org')) {
         return {
           ok: true,
@@ -348,6 +374,9 @@ describe('Metadata Enrichment Service Unit Tests', () => {
     };
 
     globalThis.fetch = async (url) => {
+      if (url.includes('doi.org/doiRA/')) {
+        return raCrossrefResponse('10.1038/nature12345');
+      }
       if (url.includes('api.crossref.org')) {
         return {
           ok: true,
@@ -381,6 +410,9 @@ describe('Metadata Enrichment Service Unit Tests', () => {
     };
 
     globalThis.fetch = async (url) => {
+      if (url.includes('doi.org/doiRA/')) {
+        return raCrossrefResponse('10.1038/nature12345');
+      }
       if (url.includes('api.crossref.org')) {
         return {
           ok: true,
@@ -406,6 +438,9 @@ describe('Metadata Enrichment Service Unit Tests', () => {
   it('propagates Crossref errors immediately without calling OpenAlex', async () => {
     let openAlexCalled = false;
     globalThis.fetch = async (url) => {
+      if (url.includes('doi.org/doiRA/')) {
+        return raCrossrefResponse('10.1038/nature12345');
+      }
       if (url.includes('api.crossref.org')) {
         return {
           ok: false,
@@ -991,6 +1026,9 @@ describe('Metadata Enrichment Service Unit Tests', () => {
 
       it('swallows OpenAlex 429 and returns pure Crossref data with unavailable status', async () => {
         globalThis.fetch = async (url) => {
+          if (url.includes('doi.org/doiRA/')) {
+            return raCrossrefResponse();
+          }
           if (url.includes('api.crossref.org')) {
             return { ok: true, status: 200, json: async () => baseCrossref };
           }
@@ -1008,6 +1046,9 @@ describe('Metadata Enrichment Service Unit Tests', () => {
 
       it('swallows OpenAlex network error and returns pure Crossref data cleanly', async () => {
         globalThis.fetch = async (url) => {
+          if (url.includes('doi.org/doiRA/')) {
+            return raCrossrefResponse();
+          }
           if (url.includes('api.crossref.org')) {
             return { ok: true, status: 200, json: async () => baseCrossref };
           }
@@ -1024,6 +1065,9 @@ describe('Metadata Enrichment Service Unit Tests', () => {
 
       it('swallows OpenAlex malformed JSON error and returns pure Crossref data cleanly', async () => {
         globalThis.fetch = async (url) => {
+          if (url.includes('doi.org/doiRA/')) {
+            return raCrossrefResponse();
+          }
           if (url.includes('api.crossref.org')) {
             return { ok: true, status: 200, json: async () => baseCrossref };
           }
@@ -1042,6 +1086,317 @@ describe('Metadata Enrichment Service Unit Tests', () => {
         const { paper, enrichment } = await enrichDoiLookup('10.1038/nature12345');
         assert.strictEqual(paper.title, 'Resilient Paper');
         assert.strictEqual(enrichment.status, 'unavailable');
+      });
+    });
+
+    describe('Registration-Agency Routing, DataCite & arXiv Fallback', () => {
+      it('routes DataCite arXiv DOI directly to DataCite without calling Crossref and enriches venue from OpenAlex', async () => {
+        let crossrefCalled = false;
+
+        globalThis.fetch = async (url) => {
+          if (url.includes('doi.org/doiRA/')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => [{ DOI: '10.48550/arXiv.1706.03762', RA: 'DataCite' }],
+            };
+          }
+          if (url.includes('api.crossref.org')) {
+            crossrefCalled = true;
+            return { ok: false, status: 404 };
+          }
+          if (url.includes('api.datacite.org/dois/')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                data: {
+                  attributes: {
+                    doi: '10.48550/arxiv.1706.03762',
+                    identifiers: [{ identifier: '1706.03762', identifierType: 'arXiv' }],
+                    titles: [{ title: 'Attention Is All You Need' }],
+                    creators: [{ givenName: 'Ashish', familyName: 'Vaswani', nameType: 'Personal' }],
+                    descriptions: [{ descriptionType: 'Abstract', description: 'DataCite abstract text.' }],
+                    dates: [{ date: '2017-06-12T17:57:34Z', dateType: 'Submitted', dateInformation: 'v1' }],
+                    publicationYear: 2017,
+                    publisher: 'arXiv',
+                    url: 'https://arxiv.org/abs/1706.03762',
+                  },
+                },
+              }),
+            };
+          }
+          if (url.includes('api.openalex.org')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                primary_location: {
+                  source: { display_name: 'neural information processing systems' },
+                },
+              }),
+            };
+          }
+          throw new Error(`Unexpected URL: ${url}`);
+        };
+
+        const { paper, enrichment } = await enrichDoiLookup('https://doi.org/10.48550/arXiv.1706.03762/');
+
+        assert.strictEqual(crossrefCalled, false, 'Crossref must not be queried for DataCite DOIs');
+        assert.strictEqual(paper.title, 'Attention Is All You Need');
+        assert.strictEqual(paper.abstract, 'DataCite abstract text.');
+        assert.strictEqual(paper.arxivId, '1706.03762');
+        assert.strictEqual(paper.venue, 'neural information processing systems');
+        assert.strictEqual(enrichment.primaryProvider, 'datacite');
+        assert.strictEqual(enrichment.registrationAgency, 'DataCite');
+        assert.strictEqual(enrichment.status, 'enriched');
+        assert.deepStrictEqual(enrichment.supplementedFields, ['venue']);
+      });
+
+      it('falls back non-destructively to arXiv Atom API when DataCite & OpenAlex lack an abstract for an arXiv DOI', async () => {
+        globalThis.fetch = async (url) => {
+          if (url.includes('doi.org/doiRA/')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => [{ DOI: '10.48550/arXiv.1706.03762', RA: 'DataCite' }],
+            };
+          }
+          if (url.includes('api.datacite.org/dois/')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                data: {
+                  attributes: {
+                    titles: [{ title: 'Attention Is All You Need (DataCite)' }],
+                    creators: [{ givenName: 'Ashish', familyName: 'Vaswani' }],
+                    publicationYear: 2017,
+                    publisher: 'arXiv',
+                  },
+                },
+              }),
+            };
+          }
+          if (url.includes('api.openalex.org')) {
+            return { ok: false, status: 404 };
+          }
+          if (url.includes('export.arxiv.org/api/query')) {
+            return {
+              ok: true,
+              status: 200,
+              text: async () => `<feed xmlns="http://www.w3.org/2005/Atom">
+                <entry>
+                  <id>https://arxiv.org/abs/1706.03762v7</id>
+                  <published>2017-06-12T17:57:34Z</published>
+                  <title>Attention From arXiv</title>
+                  <summary>Abstract rescued from arXiv Atom feed.</summary>
+                </entry>
+              </feed>`,
+            };
+          }
+          throw new Error(`Unexpected URL: ${url}`);
+        };
+
+        const { paper, enrichment } = await enrichDoiLookup('10.48550/arXiv.1706.03762');
+
+        assert.strictEqual(paper.title, 'Attention Is All You Need (DataCite)');
+        assert.strictEqual(paper.abstract, 'Abstract rescued from arXiv Atom feed.');
+        assert.strictEqual(paper.arxivId, '1706.03762');
+        assert.strictEqual(enrichment.status, 'enriched');
+        assert(enrichment.supplementedFields.includes('abstract'));
+      });
+
+      it('uses OpenAlex fallback for unsupported registration agency and returns clear 404 if OpenAlex has no record', async () => {
+        globalThis.fetch = async (url) => {
+          if (url.includes('doi.org/doiRA/')) {
+            return { ok: true, status: 200, json: async () => [{ DOI: '10.1400/test', RA: 'mEDRA' }] };
+          }
+          if (url.includes('api.openalex.org')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                title: 'European Monograph',
+                publication_year: 2021,
+                authorships: [{ author: { display_name: 'Maria Rossi' } }],
+              }),
+            };
+          }
+          throw new Error(`Unexpected URL: ${url}`);
+        };
+
+        const res = await enrichDoiLookup('10.1400/test');
+        assert.strictEqual(res.paper.title, 'European Monograph');
+        assert.strictEqual(res.enrichment.primaryProvider, 'openalex');
+        assert.strictEqual(res.enrichment.registrationAgency, 'mEDRA');
+
+        globalThis.fetch = async (url) => {
+          if (url.includes('doi.org/doiRA/')) {
+            return { ok: true, status: 200, json: async () => [{ DOI: '10.1400/missing', RA: 'mEDRA' }] };
+          }
+          if (url.includes('api.openalex.org')) {
+            return { ok: false, status: 404 };
+          }
+          throw new Error(`Unexpected URL: ${url}`);
+        };
+
+        await assert.rejects(
+          () => enrichDoiLookup('10.1400/missing'),
+          (err) => err instanceof CrossrefError && err.statusCode === 404 && err.message.includes('mEDRA')
+        );
+      });
+
+      it('returns 404 cleanly when doiRA says DOI does not exist and falls back cleanly when doiRA is unavailable', async () => {
+        globalThis.fetch = async (url) => {
+          if (url.includes('doi.org/doiRA/')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => [{ DOI: '10.9999/nope', status: 'DOI does not exist' }],
+            };
+          }
+          throw new Error(`Unexpected URL: ${url}`);
+        };
+
+        await assert.rejects(
+          () => enrichDoiLookup('10.9999/nope'),
+          (err) => err instanceof CrossrefError && err.statusCode === 404
+        );
+
+        globalThis.fetch = async (url) => {
+          if (url.includes('doi.org/doiRA/')) {
+            throw new Error('ECONNRESET');
+          }
+          if (url.includes('api.crossref.org')) {
+            return { ok: false, status: 404 };
+          }
+          if (url.includes('api.datacite.org')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                data: {
+                  attributes: {
+                    titles: [{ title: 'Rescued DataCite Paper' }],
+                    creators: [{ givenName: 'Ada', familyName: 'Lovelace' }],
+                    publicationYear: 2024,
+                    publisher: 'Zenodo',
+                    descriptions: [{ descriptionType: 'Abstract', description: 'Abstract text.' }],
+                    url: 'https://zenodo.org/records/1',
+                  },
+                },
+              }),
+            };
+          }
+          if (url.includes('api.openalex.org')) {
+            return { ok: false, status: 404 };
+          }
+          throw new Error(`Unexpected URL: ${url}`);
+        };
+
+        const rescued = await enrichDoiLookup('10.5281/zenodo.1');
+        assert.strictEqual(rescued.paper.title, 'Rescued DataCite Paper');
+        assert.strictEqual(rescued.enrichment.primaryProvider, 'datacite');
+      });
+
+      it('handles Crossref 10.1038/nature14539 when neither Crossref nor OpenAlex supplies an abstract', async () => {
+        globalThis.fetch = async (url) => {
+          if (url.includes('doi.org/doiRA/')) {
+            return raCrossrefResponse('10.1038/nature14539');
+          }
+          if (url.includes('api.crossref.org')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                message: {
+                  title: ['Deep learning'],
+                  author: [{ given: 'Yann', family: 'LeCun' }],
+                  'container-title': ['Nature'],
+                  publisher: 'Springer Science and Business Media LLC',
+                  'published-print': { 'date-parts': [[2015, 5, 28]] },
+                },
+              }),
+            };
+          }
+          if (url.includes('api.openalex.org')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                title: 'Deep learning',
+                publication_year: 2015,
+                abstract_inverted_index: null,
+              }),
+            };
+          }
+          throw new Error(`Unexpected URL: ${url}`);
+        };
+
+        const { paper, enrichment } = await enrichDoiLookup('10.1038/nature14539');
+        assert.strictEqual(paper.title, 'Deep learning');
+        assert.strictEqual(paper.abstract, '');
+        assert.strictEqual(enrichment.primaryProvider, 'crossref');
+        assert.strictEqual(enrichment.status, 'skipped');
+      });
+
+      it('propagates DataCite 504 timeout without masking', async () => {
+        globalThis.fetch = async (url) => {
+          if (url.includes('doi.org/doiRA/')) {
+            return { ok: true, status: 200, json: async () => [{ DOI: '10.48550/arXiv.1706.03762', RA: 'DataCite' }] };
+          }
+          if (url.includes('api.datacite.org')) {
+            const err = new Error('Timeout');
+            err.name = 'TimeoutError';
+            throw err;
+          }
+          throw new Error(`Unexpected URL: ${url}`);
+        };
+
+        await assert.rejects(
+          () => enrichDoiLookup('10.48550/arXiv.1706.03762'),
+          (err) => err instanceof DataCiteError && err.statusCode === 504
+        );
+      });
+
+      it('preserves valid DataCite metadata when arXiv fallback returns malformed XML', async () => {
+        globalThis.fetch = async (url) => {
+          if (url.includes('doi.org/doiRA/')) {
+            return { ok: true, status: 200, json: async () => [{ DOI: '10.48550/arXiv.1706.03762', RA: 'DataCite' }] };
+          }
+          if (url.includes('api.datacite.org')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                data: {
+                  attributes: {
+                    titles: [{ title: 'Attention Is All You Need' }],
+                    creators: [{ givenName: 'Ashish', familyName: 'Vaswani' }],
+                    descriptions: [],
+                    publicationYear: 2017,
+                    publisher: 'arXiv',
+                    url: 'https://arxiv.org/abs/1706.03762',
+                  },
+                },
+              }),
+            };
+          }
+          if (url.includes('api.openalex.org')) {
+            return { ok: false, status: 404 };
+          }
+          if (url.includes('export.arxiv.org')) {
+            return { ok: true, status: 200, text: async () => '<html>not-atom-xml</html>' };
+          }
+          throw new Error(`Unexpected URL: ${url}`);
+        };
+
+        const { paper, enrichment } = await enrichDoiLookup('10.48550%2FarXiv.1706.03762');
+        assert.strictEqual(paper.title, 'Attention Is All You Need');
+        assert.deepStrictEqual(paper.authors, ['Ashish Vaswani']);
+        assert.strictEqual(paper.arxivId, '1706.03762');
+        assert.strictEqual(enrichment.primaryProvider, 'datacite');
       });
     });
   });

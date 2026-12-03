@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
-import { fetchCrossrefMetadata, CrossrefError } from '../services/crossrefService.js';
+import { fetchCrossrefMetadata, normalizeDoi, CrossrefError } from '../services/crossrefService.js';
+import { DataCiteError } from '../services/dataciteService.js';
 import { OpenAlexError } from '../services/openAlexService.js';
 import {
   enrichDoiLookup,
@@ -58,8 +59,12 @@ export async function lookupPaperByDoi(req, res, next) {
       enrichment,
     });
   } catch (error) {
-    if (error instanceof CrossrefError) {
-      return res.status(error.statusCode).json({
+    if (
+      error instanceof CrossrefError ||
+      error instanceof DataCiteError ||
+      error instanceof OpenAlexError
+    ) {
+      return res.status(error.statusCode || 500).json({
         error: {
           message: error.message,
         },
@@ -261,6 +266,7 @@ export async function createPaper(req, res, next) {
       authors,
       abstract,
       doi,
+      arxivId,
       year,
       publicationDate,
       venue,
@@ -271,11 +277,7 @@ export async function createPaper(req, res, next) {
 
     // Pre-check for duplicate DOI within the authenticated user's library
     if (doi && typeof doi === 'string') {
-      const normalizedDoi = doi
-        .trim()
-        .toLowerCase()
-        .replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')
-        .replace(/^doi:\s*/i, '');
+      const normalizedDoi = normalizeDoi(doi);
 
       if (normalizedDoi) {
         const existing = await Paper.findOne({
@@ -299,6 +301,7 @@ export async function createPaper(req, res, next) {
       authors,
       abstract,
       doi,
+      arxivId,
       year,
       publicationDate,
       venue,
@@ -409,11 +412,7 @@ export async function updatePaper(req, res, next) {
     if (req.body && req.body.doi !== undefined) {
       const rawDoi = req.body.doi;
       if (rawDoi && typeof rawDoi === 'string') {
-        const normalizedDoi = rawDoi
-          .trim()
-          .toLowerCase()
-          .replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')
-          .replace(/^doi:\s*/i, '');
+        const normalizedDoi = normalizeDoi(rawDoi);
 
         if (normalizedDoi) {
           const existing = await Paper.findOne({
@@ -439,6 +438,7 @@ export async function updatePaper(req, res, next) {
       'authors',
       'abstract',
       'doi',
+      'arxivId',
       'year',
       'publicationDate',
       'venue',

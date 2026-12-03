@@ -1,4 +1,16 @@
-import { fetchCrossrefMetadata } from './crossrefService.js';
+import {
+  fetchCrossrefMetadata,
+  normalizeDoi,
+  validateDoi,
+  CrossrefError,
+} from './crossrefService.js';
+import {
+  fetchDoiRegistrationAgency,
+  fetchDataCiteMetadata,
+  fetchArxivMetadata,
+  extractArxivId,
+  DataCiteError,
+} from './dataciteService.js';
 import {
   fetchOpenAlexByDoi,
   fetchOpenAlexById,
@@ -8,7 +20,8 @@ import {
 } from './openAlexService.js';
 
 /**
- * Service orchestrating multi-provider metadata resolution and non-destructive enrichment.
+ * Service orchestrating registration-agency-aware DOI resolution and
+ * non-destructive multi-provider metadata enrichment.
  */
 
 /**
@@ -25,123 +38,220 @@ function isPopulated(val) {
   return true;
 }
 
+function mergeMissingMetadata(target, source, canonicalDoiUrl, supplementedFields) {
+  if (!source || typeof source !== 'object') return;
+
+  if (!isPopulated(target.title) && isPopulated(source.title)) {
+    target.title = source.title.trim();
+    if (!supplementedFields.includes('title')) supplementedFields.push('title');
+  }
+
+  if (!isPopulated(target.abstract) && isPopulated(source.abstract)) {
+    target.abstract = source.abstract;
+    if (!supplementedFields.includes('abstract')) supplementedFields.push('abstract');
+  }
+
+  if (!isPopulated(target.year) && Number.isInteger(source.year)) {
+    target.year = source.year;
+    if (!supplementedFields.includes('year')) supplementedFields.push('year');
+  }
+
+  if (!isPopulated(target.publicationDate) && isPopulated(source.publicationDate)) {
+    target.publicationDate = source.publicationDate;
+    if (!supplementedFields.includes('publicationDate')) supplementedFields.push('publicationDate');
+  }
+
+  if (!isPopulated(target.venue) && isPopulated(source.venue)) {
+    target.venue = source.venue;
+    if (!supplementedFields.includes('venue')) supplementedFields.push('venue');
+  }
+
+  if (!isPopulated(target.publisher) && isPopulated(source.publisher)) {
+    target.publisher = source.publisher;
+    if (!supplementedFields.includes('publisher')) supplementedFields.push('publisher');
+  }
+
+  const needsUrl = !isPopulated(target.url) || target.url === canonicalDoiUrl;
+  if (needsUrl && isPopulated(source.url) && source.url !== canonicalDoiUrl) {
+    target.url = source.url;
+    if (!supplementedFields.includes('url')) supplementedFields.push('url');
+  }
+
+  if (
+    (!Array.isArray(target.authors) || target.authors.length === 0) &&
+    Array.isArray(source.authors) &&
+    source.authors.length > 0
+  ) {
+    target.authors = [...source.authors];
+    if (!supplementedFields.includes('authors')) supplementedFields.push('authors');
+  }
+
+  if (!isPopulated(target.arxivId) && isPopulated(source.arxivId)) {
+    target.arxivId = String(source.arxivId).trim();
+    if (!supplementedFields.includes('arxivId')) supplementedFields.push('arxivId');
+  }
+}
+
+async function resolveWithFallbackCascade(normalizedDoi, options) {
+  try {
+    const crossrefPaper = await fetchCrossrefMetadata(normalizedDoi, options);
+    return { primaryPaper: crossrefPaper, primaryProvider: 'crossref' };
+  } catch (crossrefErr) {
+    if (!(crossrefErr instanceof CrossrefError) || crossrefErr.statusCode !== 404) {
+      throw crossrefErr;
+    }
+  }
+
+  try {
+    const datacitePaper = await fetchDataCiteMetadata(normalizedDoi, options);
+    return { primaryPaper: datacitePaper, primaryProvider: 'datacite' };
+  } catch (dcErr) {
+    if (!(dcErr instanceof DataCiteError) || dcErr.statusCode !== 404) {
+      throw dcErr;
+    }
+  }
+
+  try {
+    const openAlexPaper = await fetchOpenAlexByDoi(normalizedDoi, options);
+    return { primaryPaper: openAlexPaper, primaryProvider: 'openalex' };
+  } catch (oaErr) {
+    if (!(oaErr instanceof OpenAlexError) || oaErr.statusCode !== 404) {
+      throw oaErr;
+    }
+  }
+
+  throw new CrossrefError(
+    'DOI not found in Crossref, DataCite, or OpenAlex. Please verify the DOI or enter the paper manually.',
+    404
+  );
+}
+
 /**
- * Looks up publication metadata by DOI from Crossref (primary) and enriches
- * missing or empty fields using OpenAlex (secondary).
+ * Looks up publication metadata by DOI using registration-agency routing:
+ * - Crossref DOIs -> Crossref primary + OpenAlex enrichment
+ * - DataCite DOIs -> DataCite primary + OpenAlex & arXiv fallback enrichment
+ * - Unregistered DOIs -> explicit 404 error
+ * - Unsupported agencies -> justified OpenAlex fallback or clear error
+ * - Unavailable RA endpoint -> safe Crossref -> DataCite -> OpenAlex 404 fallback
  *
- * Guarantees:
- * - Crossref is the primary authoritative provider.
- * - OpenAlex only supplements missing/empty fields: abstract, year, publicationDate, venue, publisher, url.
- * - Valid Crossref authors are strictly preserved if >=1 author is supplied.
- *   OpenAlex authors are used only if Crossref supplies zero valid authors.
- * - Populated Crossref values are never overwritten.
- * - OpenAlex failures (404, 429, 500, timeouts, network errors, malformed responses)
- *   are caught and swallowed so they never prevent an otherwise successful Crossref lookup.
- * - Does not persist anything to MongoDB (read-only resolution).
+ * Strictly read-only: never persists anything to MongoDB.
  *
  * @param {string} rawDoi - DOI input
  * @param {object} [options] - Options passed to underlying fetch services
- * @returns {Promise<{ paper: object, enrichment: { provider: string, status: string, supplementedFields: string[] } }>}
+ * @returns {Promise<{ paper: object, enrichment: { provider: string, primaryProvider: string, registrationAgency: string | null, status: string, supplementedFields: string[] } }>}
  */
 export async function enrichDoiLookup(rawDoi, options = {}) {
-  // 1. Primary lookup via Crossref.
-  // Errors from Crossref are not caught here; they propagate to the caller.
-  const crossrefPaper = await fetchCrossrefMetadata(rawDoi, options);
-
-  // Check which fields are missing from Crossref
-  const needsAbstract = !isPopulated(crossrefPaper.abstract);
-  const needsYear = !isPopulated(crossrefPaper.year);
-  const needsDate = !isPopulated(crossrefPaper.publicationDate);
-  const needsVenue = !isPopulated(crossrefPaper.venue);
-  const needsPublisher = !isPopulated(crossrefPaper.publisher);
-  const canonicalDoiUrl = `https://doi.org/${crossrefPaper.doi}`;
-  const needsUrl = !isPopulated(crossrefPaper.url) || crossrefPaper.url === canonicalDoiUrl;
-  const needsAuthors = !Array.isArray(crossrefPaper.authors) || crossrefPaper.authors.length === 0;
-
-  const anyFieldMissing =
-    needsAbstract ||
-    needsYear ||
-    needsDate ||
-    needsVenue ||
-    needsPublisher ||
-    needsUrl ||
-    needsAuthors;
-
-  // If Crossref returned completely full metadata, no enrichment is needed
-  if (!anyFieldMissing) {
-    return {
-      paper: { ...crossrefPaper },
-      enrichment: {
-        provider: 'openalex',
-        status: 'skipped',
-        supplementedFields: [],
-      },
-    };
+  const normalizedDoi = normalizeDoi(rawDoi);
+  if (!normalizedDoi || !validateDoi(normalizedDoi)) {
+    throw new CrossrefError('Please provide a valid DOI (e.g., 10.1038/nature14539)', 400);
   }
 
-  // 2. Query OpenAlex to supplement missing fields
+  const raInfo = await fetchDoiRegistrationAgency(normalizedDoi, options);
+  const registrationAgency = raInfo.agency || null;
+
+  let primaryPaper = null;
+  let primaryProvider = 'crossref';
+
+  if (raInfo.status === 'resolved') {
+    const normalizedAgency = raInfo.agency.trim().toLowerCase();
+
+    if (normalizedAgency === 'crossref') {
+      primaryPaper = await fetchCrossrefMetadata(normalizedDoi, options);
+      primaryProvider = 'crossref';
+    } else if (normalizedAgency === 'datacite') {
+      primaryPaper = await fetchDataCiteMetadata(normalizedDoi, options);
+      primaryProvider = 'datacite';
+    } else {
+      // Unsupported registration agency (e.g. mEDRA, JaLC, CNKI): attempt justified OpenAlex fallback
+      try {
+        primaryPaper = await fetchOpenAlexByDoi(normalizedDoi, options);
+        primaryProvider = 'openalex';
+      } catch (oaErr) {
+        if (oaErr instanceof OpenAlexError && oaErr.statusCode === 404) {
+          throw new CrossrefError(
+            `DOI is registered with "${raInfo.agency}", which is not directly supported, and no bibliographic record was found in OpenAlex. Please verify the DOI or enter the paper manually.`,
+            404
+          );
+        }
+        throw new CrossrefError(oaErr.message || 'Metadata lookup failed for this registration agency', oaErr.statusCode || 502);
+      }
+    }
+  } else if (raInfo.status === 'not_found') {
+    throw new CrossrefError(
+      'DOI not found in the global DOI registry. Please check the identifier or enter the paper manually.',
+      404
+    );
+  } else {
+    // Registration agency lookup unavailable -> graceful 404-only cascade
+    const resolved = await resolveWithFallbackCascade(normalizedDoi, options);
+    primaryPaper = resolved.primaryPaper;
+    primaryProvider = resolved.primaryProvider;
+  }
+
+  const merged = { ...primaryPaper };
+  const supplementedFields = [];
+  const canonicalDoiUrl = `https://doi.org/${normalizedDoi}`;
+
+  const needsMoreFromOpenAlex =
+    primaryProvider !== 'openalex' &&
+    (!isPopulated(merged.title) ||
+      !isPopulated(merged.abstract) ||
+      !isPopulated(merged.year) ||
+      !isPopulated(merged.publicationDate) ||
+      !isPopulated(merged.venue) ||
+      !isPopulated(merged.publisher) ||
+      !isPopulated(merged.url) ||
+      merged.url === canonicalDoiUrl ||
+      !Array.isArray(merged.authors) ||
+      merged.authors.length === 0 ||
+      (!isPopulated(merged.arxivId) && /^10\.48550\/arxiv\./i.test(normalizedDoi)));
+
   let openAlexPaper = null;
   let openAlexFailed = false;
 
-  try {
-    openAlexPaper = await fetchOpenAlexByDoi(rawDoi, options);
-  } catch {
-    // OpenAlex errors are caught and swallowed; Crossref metadata is preserved
-    openAlexFailed = true;
-    openAlexPaper = null;
+  if (needsMoreFromOpenAlex) {
+    try {
+      openAlexPaper = await fetchOpenAlexByDoi(normalizedDoi, options);
+    } catch {
+      openAlexFailed = true;
+      openAlexPaper = null;
+    }
+
+    if (openAlexPaper && typeof openAlexPaper === 'object') {
+      mergeMissingMetadata(merged, openAlexPaper, canonicalDoiUrl, supplementedFields);
+    }
   }
 
-  const merged = { ...crossrefPaper };
-  const supplementedFields = [];
+  // arXiv Atom fallback only if paper has an arXiv identifier AND key fields remain absent
+  const discoveredArxivId =
+    merged.arxivId || extractArxivId({ normalizedDoi, url: merged.url });
+  if (discoveredArxivId && !isPopulated(merged.arxivId)) {
+    merged.arxivId = discoveredArxivId;
+  }
 
-  if (openAlexPaper && typeof openAlexPaper === 'object') {
-    // Abstract: fill only if Crossref had none
-    if (needsAbstract && isPopulated(openAlexPaper.abstract)) {
-      merged.abstract = openAlexPaper.abstract;
-      supplementedFields.push('abstract');
-    }
+  const needsArxivFallback =
+    Boolean(discoveredArxivId) &&
+    (!isPopulated(merged.title) ||
+      !isPopulated(merged.abstract) ||
+      !Array.isArray(merged.authors) ||
+      merged.authors.length === 0 ||
+      !isPopulated(merged.publicationDate));
 
-    // Publication year: fill only if Crossref had none
-    if (needsYear && Number.isInteger(openAlexPaper.year)) {
-      merged.year = openAlexPaper.year;
-      supplementedFields.push('year');
-    }
-
-    // Publication date: fill only if Crossref had none
-    if (needsDate && isPopulated(openAlexPaper.publicationDate)) {
-      merged.publicationDate = openAlexPaper.publicationDate;
-      supplementedFields.push('publicationDate');
-    }
-
-    // Venue: fill only if Crossref had none
-    if (needsVenue && isPopulated(openAlexPaper.venue)) {
-      merged.venue = openAlexPaper.venue;
-      supplementedFields.push('venue');
-    }
-
-    // Publisher: fill only if Crossref had none
-    if (needsPublisher && isPopulated(openAlexPaper.publisher)) {
-      merged.publisher = openAlexPaper.publisher;
-      supplementedFields.push('publisher');
-    }
-
-    // Canonical landing URL: fill if Crossref had none or only the default doi.org link
-    if (needsUrl && isPopulated(openAlexPaper.url) && openAlexPaper.url !== canonicalDoiUrl) {
-      merged.url = openAlexPaper.url;
-      supplementedFields.push('url');
-    }
-
-    // Authors: preserve Crossref authors if >= 1; use OpenAlex only if Crossref had none
-    if (needsAuthors && Array.isArray(openAlexPaper.authors) && openAlexPaper.authors.length > 0) {
-      merged.authors = [...openAlexPaper.authors];
-      supplementedFields.push('authors');
+  if (needsArxivFallback) {
+    try {
+      const arxivPaper = await fetchArxivMetadata(discoveredArxivId, options);
+      mergeMissingMetadata(merged, arxivPaper, canonicalDoiUrl, supplementedFields);
+    } catch {
+      // Swallow arXiv API failures; primary DataCite/OpenAlex metadata stays intact
     }
   }
 
   let status = 'skipped';
   if (supplementedFields.length > 0) {
     status = 'enriched';
-  } else if (openAlexFailed || !openAlexPaper) {
+  } else if (primaryProvider === 'openalex') {
+    status = 'fallback';
+  } else if (needsMoreFromOpenAlex && (openAlexFailed || !openAlexPaper)) {
     status = 'unavailable';
   }
 
@@ -149,6 +259,8 @@ export async function enrichDoiLookup(rawDoi, options = {}) {
     paper: merged,
     enrichment: {
       provider: 'openalex',
+      primaryProvider,
+      registrationAgency,
       status,
       supplementedFields,
     },
