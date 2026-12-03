@@ -739,3 +739,57 @@ export async function embedQuery(queryText, options = {}) {
     provider: options.provider,
   });
 }
+
+/**
+ * Computes raw cosine similarity over L2-normalized vectors in [-1, 1].
+ * Validates array structure, non-emptiness, matching dimensions, and finite numeric entries.
+ *
+ * @param {number[]} a
+ * @param {number[]} b
+ * @returns {number} Raw cosine similarity in [-1, 1]
+ */
+export function computeCosineSimilarity(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length === 0) {
+    throw new EmbeddingError('Cosine similarity requires two non-empty numeric arrays.', {
+      statusCode: 400,
+      code: 'INVALID_VECTOR',
+      isPermanent: true,
+    });
+  }
+
+  if (a.length !== b.length) {
+    throw new EmbeddingError(
+      `Vector dimension mismatch: cannot compare ${a.length}-dim and ${b.length}-dim vectors.`,
+      {
+        statusCode: 400,
+        code: 'VECTOR_DIMENSION_MISMATCH',
+        isPermanent: true,
+      }
+    );
+  }
+
+  let dot = 0;
+  for (let i = 0; i < a.length; i++) {
+    const va = a[i];
+    const vb = b[i];
+    if (
+      typeof va !== 'number' ||
+      !Number.isFinite(va) ||
+      typeof vb !== 'number' ||
+      !Number.isFinite(vb)
+    ) {
+      throw new EmbeddingError(
+        `Vector validation failed: non-finite element encountered at index ${i}.`,
+        {
+          statusCode: 400,
+          code: 'INVALID_VECTOR',
+          isPermanent: true,
+        }
+      );
+    }
+    dot += va * vb;
+  }
+
+  if (!Number.isFinite(dot)) return 0;
+  return Math.max(-1, Math.min(1, dot));
+}

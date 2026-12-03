@@ -16,6 +16,7 @@ import {
   embedQuery,
   preparePaperEmbeddingContent,
   sanitizeErrorMessage,
+  computeCosineSimilarity,
 } from '../services/embeddingService.js';
 import { enqueuePaperEmbedding } from '../services/embeddingQueueService.js';
 import {
@@ -789,22 +790,6 @@ export async function searchPapers(req, res, next) {
 }
 
 const MIN_SEMANTIC_QUERY_LENGTH = 2;
-
-/**
- * Computes cosine similarity dot product for L2-normalized vectors.
- *
- * @param {number[]} a
- * @param {number[]} b
- * @returns {number}
- */
-function computeCosineSimilarity(a, b) {
-  let dot = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-  }
-  if (!Number.isFinite(dot)) return 0;
-  return Math.max(-1, Math.min(1, dot));
-}
 
 /**
  * Maps internal EmbeddingError classifications to safe, non-sensitive HTTP responses.

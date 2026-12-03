@@ -12,6 +12,7 @@ import {
   validateRawVector,
   normalizeVector,
   validateEmbeddingVector,
+  computeCosineSimilarity,
   classifyGeminiHttpError,
   embedDocument,
   embedQuery,
@@ -397,6 +398,40 @@ describe('Embedding Service Unit Tests', () => {
       const err400 = classifyGeminiHttpError(400, { error: { message: 'Invalid argument' } });
       assert.strictEqual(err400.code, 'PERMANENT_API_ERROR');
       assert.strictEqual(err400.isPermanent, true);
+    });
+  });
+
+  describe('computeCosineSimilarity', () => {
+    it('computes exact cosine similarity for identical, orthogonal, opposite, and L2-normalized vectors', () => {
+      assert.strictEqual(computeCosineSimilarity([1, 0, 0], [1, 0, 0]), 1);
+      assert.strictEqual(computeCosineSimilarity([1, 0, 0], [0, 1, 0]), 0);
+      assert.strictEqual(computeCosineSimilarity([1, 0, 0], [-1, 0, 0]), -1);
+
+      const v1 = normalizeVector([3, 4, 0]);
+      const v2 = normalizeVector([4, 3, 0]);
+      assert.ok(Math.abs(computeCosineSimilarity(v1, v2) - 0.96) < 1e-12);
+
+      const neg = normalizeVector([-3, -4, 0]);
+      assert.ok(Math.abs(computeCosineSimilarity(v1, neg) - -1) < 1e-12);
+    });
+
+    it('rejects invalid, empty, non-finite, and mismatched-dimension vectors', () => {
+      assert.throws(
+        () => computeCosineSimilarity(null, [1, 0]),
+        (err) => err instanceof EmbeddingError && err.code === 'INVALID_VECTOR'
+      );
+      assert.throws(
+        () => computeCosineSimilarity([], []),
+        (err) => err instanceof EmbeddingError && err.code === 'INVALID_VECTOR'
+      );
+      assert.throws(
+        () => computeCosineSimilarity([1, 0], [1, 0, 0]),
+        (err) => err instanceof EmbeddingError && err.code === 'VECTOR_DIMENSION_MISMATCH'
+      );
+      assert.throws(
+        () => computeCosineSimilarity([1, Number.NaN], [1, 0]),
+        (err) => err instanceof EmbeddingError && err.code === 'INVALID_VECTOR'
+      );
     });
   });
 });
