@@ -8,20 +8,20 @@ const GRAPH_STYLESHEET = [
     style: {
       label: 'data(label)',
       'font-size': '10px',
-      'font-family': 'ui-sans-serif, system-ui, sans-serif',
-      color: '#292524',
+      'font-family': "'DM Sans', ui-sans-serif, system-ui, sans-serif",
+      color: '#14171A',
       'text-valign': 'bottom',
       'text-halign': 'center',
       'text-margin-y': 5,
       'text-wrap': 'wrap',
       'text-max-width': '120px',
-      'text-background-color': '#fbfbf9',
-      'text-background-opacity': 0.88,
+      'text-background-color': '#FAF9F6',
+      'text-background-opacity': 0.92,
       'text-background-padding': '2px',
       'text-background-shape': 'roundrectangle',
-      'background-color': '#ffffff',
+      'background-color': '#FFFFFF',
       'border-width': 2,
-      'border-color': '#44403c',
+      'border-color': '#262C33',
       width: 34,
       height: 34,
       'overlay-padding': 6,
@@ -31,8 +31,8 @@ const GRAPH_STYLESHEET = [
     selector: 'node[nodeType = "paper"]',
     style: {
       shape: 'ellipse',
-      'background-color': '#ffffff',
-      'border-color': '#44403c',
+      'background-color': '#FFFFFF',
+      'border-color': '#262C33',
     },
   },
   {
@@ -41,12 +41,12 @@ const GRAPH_STYLESHEET = [
       shape: 'ellipse',
       width: 48,
       height: 48,
-      'background-color': '#1c1917',
+      'background-color': '#14171A',
       'border-width': 3.5,
-      'border-color': '#d97706',
+      'border-color': '#B45309',
       'font-size': '11px',
       'font-weight': 'bold',
-      color: '#1c1917',
+      color: '#14171A',
       'z-index': 10,
     },
   },
@@ -56,11 +56,11 @@ const GRAPH_STYLESHEET = [
       shape: 'round-rectangle',
       width: 30,
       height: 26,
-      'background-color': '#f5f5f4',
+      'background-color': '#F6F5F1',
       'border-width': 1.5,
       'border-style': 'dashed',
-      'border-color': '#78716c',
-      color: '#57534e',
+      'border-color': '#5C636E',
+      color: '#4B5563',
       'font-size': '9px',
     },
   },
@@ -72,9 +72,9 @@ const GRAPH_STYLESHEET = [
       height: 32,
       'background-color': 'data(topicColor)',
       'border-width': 2,
-      'border-color': '#ffffff',
+      'border-color': '#FFFFFF',
       'font-weight': '600',
-      color: '#0f172a',
+      color: '#14171A',
     },
   },
   {
@@ -82,8 +82,8 @@ const GRAPH_STYLESHEET = [
     style: {
       'curve-style': 'bezier',
       width: 1.75,
-      'line-color': '#78716c',
-      'target-arrow-color': '#78716c',
+      'line-color': '#5C636E',
+      'target-arrow-color': '#5C636E',
       'target-arrow-shape': 'triangle',
       'arrow-scale': 0.85,
       opacity: 0.82,
@@ -93,8 +93,8 @@ const GRAPH_STYLESHEET = [
     selector: 'edge[edgeType = "cites"][resolution = "internal"]',
     style: {
       'line-style': 'solid',
-      'line-color': '#44403c',
-      'target-arrow-color': '#44403c',
+      'line-color': '#262C33',
+      'target-arrow-color': '#262C33',
       'target-arrow-shape': 'triangle',
     },
   },
@@ -102,10 +102,10 @@ const GRAPH_STYLESHEET = [
     selector: 'edge[edgeType = "cites"][resolution = "external"]',
     style: {
       'line-style': 'dashed',
-      'line-color': '#a8a29e',
-      'target-arrow-color': '#a8a29e',
+      'line-color': '#CFCAC0',
+      'target-arrow-color': '#8F8A80',
       'target-arrow-shape': 'triangle',
-      opacity: 0.75,
+      opacity: 0.85,
     },
   },
   {
@@ -113,7 +113,7 @@ const GRAPH_STYLESHEET = [
     style: {
       'line-style': 'dotted',
       width: 1.5,
-      'line-color': '#0d9488',
+      'line-color': '#0D9488',
       'target-arrow-shape': 'none',
       opacity: 0.65,
     },
@@ -122,7 +122,7 @@ const GRAPH_STYLESHEET = [
     selector: 'edge[edgeType = "semantic_similarity"]',
     style: {
       'line-style': 'solid',
-      'line-color': '#d97706',
+      'line-color': '#B45309',
       'target-arrow-shape': 'none',
       width: 'data(lineWidth)',
       opacity: 'data(lineOpacity)',
@@ -145,7 +145,7 @@ const GRAPH_STYLESHEET = [
     selector: 'node.selected-element',
     style: {
       'border-width': 4,
-      'border-color': '#2563eb',
+      'border-color': '#1D4ED8',
       'z-index': 25,
     },
   },
@@ -153,8 +153,8 @@ const GRAPH_STYLESHEET = [
     selector: 'edge.selected-element',
     style: {
       width: 3.5,
-      'line-color': '#2563eb',
-      'target-arrow-color': '#2563eb',
+      'line-color': '#1D4ED8',
+      'target-arrow-color': '#1D4ED8',
       opacity: 1,
       'z-index': 25,
     },
@@ -297,7 +297,20 @@ export default function KnowledgeGraphCanvas({
 
     cyRef.current = cy;
 
+    let observer;
+    if (typeof ResizeObserver === 'function' && containerRef.current) {
+      observer = new ResizeObserver(() => {
+        if (typeof cy.resize === 'function') {
+          cy.resize();
+        }
+      });
+      observer.observe(containerRef.current);
+    }
+
     return () => {
+      if (observer) {
+        observer.disconnect();
+      }
       cyRef.current = null;
       cy.destroy();
     };
@@ -361,17 +374,17 @@ export default function KnowledgeGraphCanvas({
   };
 
   return (
-    <div className="relative h-full w-full min-h-[460px] rounded-xl border border-stone-200 bg-[#fbfbf9] overflow-hidden shadow-xs">
+    <div className="relative h-full w-full min-h-[380px] sm:min-h-[460px] lg:min-h-[540px] rounded-[var(--rf-radius-card)] border border-[var(--rf-border)] bg-[var(--rf-bg-canvas)] overflow-hidden shadow-[var(--rf-shadow-card)]">
       <div
         ref={containerRef}
         data-testid="knowledge-graph-canvas"
         aria-label="Interactive Knowledge Graph Canvas"
-        className="h-full w-full min-h-[460px] touch-none"
+        className="h-full w-full min-h-[380px] sm:min-h-[460px] lg:min-h-[540px] touch-none"
       />
 
       {/* Zoom & Fit Controls */}
       <div
-        className="absolute top-3 right-3 z-10 flex items-center gap-1 rounded-lg border border-stone-200 bg-white/95 p-1 shadow-xs backdrop-blur-xs"
+        className="absolute top-3 right-3 z-10 flex items-center gap-1 rounded-[var(--rf-radius-card)] border border-[var(--rf-border)] bg-[var(--rf-bg-surface)]/95 p-1 shadow-[var(--rf-shadow-card)] backdrop-blur-xs"
         role="group"
         aria-label="Canvas viewport controls"
       >
@@ -380,7 +393,7 @@ export default function KnowledgeGraphCanvas({
           onClick={handleZoomIn}
           title="Zoom in"
           aria-label="Zoom in"
-          className="rounded-md p-1.5 text-stone-600 hover:bg-stone-100 hover:text-stone-900 transition-colors"
+          className="rounded-[var(--rf-radius-control)] min-h-8 min-w-8 inline-flex items-center justify-center p-1.5 text-[var(--rf-text-secondary)] hover:bg-[var(--rf-bg-subtle)] hover:text-[var(--rf-ink-primary)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)]"
         >
           <ZoomIn className="h-4 w-4" />
         </button>
@@ -389,7 +402,7 @@ export default function KnowledgeGraphCanvas({
           onClick={handleZoomOut}
           title="Zoom out"
           aria-label="Zoom out"
-          className="rounded-md p-1.5 text-stone-600 hover:bg-stone-100 hover:text-stone-900 transition-colors"
+          className="rounded-[var(--rf-radius-control)] min-h-8 min-w-8 inline-flex items-center justify-center p-1.5 text-[var(--rf-text-secondary)] hover:bg-[var(--rf-bg-subtle)] hover:text-[var(--rf-ink-primary)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)]"
         >
           <ZoomOut className="h-4 w-4" />
         </button>
@@ -398,7 +411,7 @@ export default function KnowledgeGraphCanvas({
           onClick={handleFitView}
           title="Fit graph to view"
           aria-label="Fit graph to view"
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 hover:text-stone-900 transition-colors"
+          className="inline-flex items-center gap-1 rounded-[var(--rf-radius-control)] min-h-8 px-2.5 py-1.5 text-xs font-medium text-[var(--rf-ink-primary)] hover:bg-[var(--rf-bg-subtle)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)]"
         >
           <Maximize2 className="h-3.5 w-3.5" />
           <span>Fit</span>

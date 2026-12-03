@@ -63,3 +63,7 @@ Thumbs.db
 # ----------------------------------------------------------
 AGENTS.md
 PROJECT_STATE.md
+.agent*
+skills-lock.json
+DESIGN.md
+PRODUCT.md

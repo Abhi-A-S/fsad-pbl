@@ -347,7 +347,9 @@ describe('ImportDoiPage (DOI Import & Manual Entry)', () => {
     });
 
     const colBtn = screen.getByRole('button', { name: /NLP Transformers/i });
+    expect(colBtn).toHaveAttribute('aria-pressed', 'false');
     await user.click(colBtn);
+    expect(colBtn).toHaveAttribute('aria-pressed', 'true');
 
     const saveBtn = screen.getByRole('button', { name: /confirm & save to library/i });
     await user.click(saveBtn);
@@ -392,7 +394,9 @@ describe('ImportDoiPage (DOI Import & Manual Entry)', () => {
     });
 
     const colBtn = screen.getByRole('button', { name: /NLP Transformers/i });
+    expect(colBtn).toHaveAttribute('aria-pressed', 'false');
     await user.click(colBtn);
+    expect(colBtn).toHaveAttribute('aria-pressed', 'true');
 
     const saveBtn = screen.getByRole('button', { name: /confirm & save to library/i });
     await user.click(saveBtn);

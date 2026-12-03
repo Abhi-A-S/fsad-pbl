@@ -3,16 +3,22 @@ import { Link } from 'react-router-dom';
 import {
   Search,
   BookOpen,
-  ExternalLink,
   PlusCircle,
-  Loader2,
-  AlertCircle,
   ChevronLeft,
   ChevronRight,
   X,
   Sparkles,
 } from 'lucide-react';
 import { useLibrary } from '../context/LibraryContext.jsx';
+import {
+  Button,
+  EmptyState,
+  Input,
+  LoadingState,
+  PageHeader,
+  StatusBanner,
+} from '../components/ui/index.js';
+import PaperListRow from '../components/PaperListRow.jsx';
 
 export default function LibraryPage() {
   const {
@@ -32,7 +38,6 @@ export default function LibraryPage() {
   const [selectedTag, setSelectedTag] = useState('');
   const debounceTimerRef = useRef(null);
 
-  // Load papers on mount or when page/activeSearch/mode changes
   const loadData = useCallback(
     async (page, search, mode = 'keyword') => {
       try {
@@ -76,7 +81,6 @@ export default function LibraryPage() {
     };
   }, [searchInput, activeSearch, searchMode, loadData]);
 
-  // Switch between Keyword Search and Semantic Search
   const handleModeChange = (nextMode) => {
     if (nextMode === searchMode) return;
     if (debounceTimerRef.current) {
@@ -109,7 +113,6 @@ export default function LibraryPage() {
     }
   };
 
-  // Handle page changes
   const handlePageChange = (newPage) => {
     if (newPage < 1 || (pagination.totalPages && newPage > pagination.totalPages)) return;
     setCurrentPage(newPage);
@@ -117,7 +120,6 @@ export default function LibraryPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Clear search query
   const handleClearSearch = () => {
     setSearchInput('');
     setActiveSearch('');
@@ -126,53 +128,47 @@ export default function LibraryPage() {
     loadData(1, '', searchMode);
   };
 
-  // Unique tags across currently loaded papers
   const allTags = Array.from(new Set(papers.flatMap((p) => p.tags || [])));
 
-  // Client-side tag filtering on the currently returned page
   const displayedPapers = selectedTag
     ? papers.filter((p) => p.tags && p.tags.includes(selectedTag))
     : papers;
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-stone-200 pb-5">
-        <div>
-          <h1 className="font-serif text-2xl md:text-3xl font-semibold tracking-tight text-stone-900">
-            Personal Research Library
-          </h1>
-          <p className="text-sm text-stone-500 mt-1">
-            Browse, search, and manage your personal catalog of academic publications.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+      <PageHeader
+        title="Personal Research Library"
+        description="Browse, search by keyword or concept, and manage your catalog of academic publications."
+        actions={
           <Link
             to="/import"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md bg-stone-900 text-stone-50 text-xs font-medium hover:bg-stone-800 transition-colors shadow-xs"
+            className="inline-flex items-center justify-center gap-2 h-9 px-3.5 text-xs font-medium rounded-[var(--rf-radius-control)] bg-[var(--rf-ink-primary)] text-[var(--rf-bg-surface)] hover:bg-[var(--rf-ink-hover)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-accent)]"
           >
-            <PlusCircle className="h-4 w-4" />
+            <PlusCircle className="h-4 w-4" aria-hidden="true" />
             <span>Add Paper</span>
           </Link>
-        </div>
-      </div>
+        }
+      />
 
-      {/* Search and Filters Bar */}
-      <div className="bg-white p-3 rounded-lg border border-stone-200 shadow-xs space-y-2.5">
+      {/* Search & Tag Filters */}
+      <section
+        aria-label="Search and filter publications"
+        className="bg-[var(--rf-bg-surface)] p-4 rounded-[var(--rf-radius-card)] border border-[var(--rf-border)] shadow-[var(--rf-shadow-card)] space-y-3"
+      >
         <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
           <div
             role="group"
             aria-label="Search mode"
-            className="inline-flex rounded-md border border-stone-200 bg-stone-50 p-0.5 shrink-0"
+            className="inline-flex rounded-[var(--rf-radius-control)] border border-[var(--rf-border)] bg-[var(--rf-bg-subtle)] p-0.5 shrink-0"
           >
             <button
               type="button"
               aria-pressed={searchMode === 'keyword'}
               onClick={() => handleModeChange('keyword')}
-              className={`px-2.5 py-1.5 text-xs rounded transition-colors ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-[4px] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-accent)] ${
                 searchMode === 'keyword'
-                  ? 'bg-stone-900 text-stone-50 font-medium shadow-2xs'
-                  : 'text-stone-600 hover:text-stone-900'
+                  ? 'bg-[var(--rf-ink-primary)] text-[var(--rf-bg-surface)] shadow-[var(--rf-shadow-card)]'
+                  : 'text-[var(--rf-text-secondary)] hover:text-[var(--rf-ink-primary)]'
               }`}
             >
               Keyword Search
@@ -181,21 +177,29 @@ export default function LibraryPage() {
               type="button"
               aria-pressed={searchMode === 'semantic'}
               onClick={() => handleModeChange('semantic')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs rounded transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[4px] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-accent)] ${
                 searchMode === 'semantic'
-                  ? 'bg-stone-900 text-stone-50 font-medium shadow-2xs'
-                  : 'text-stone-600 hover:text-stone-900'
+                  ? 'bg-[var(--rf-ink-primary)] text-[var(--rf-bg-surface)] shadow-[var(--rf-shadow-card)]'
+                  : 'text-[var(--rf-text-secondary)] hover:text-[var(--rf-ink-primary)]'
               }`}
             >
-              <Sparkles className="h-3 w-3" />
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Semantic Search</span>
             </button>
           </div>
 
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
-            <input
+            <Search
+              className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--rf-text-muted)] pointer-events-none"
+              aria-hidden="true"
+            />
+            <Input
               type="text"
+              aria-label={
+                searchMode === 'semantic'
+                  ? 'Semantic research search query'
+                  : 'Keyword search query'
+              }
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={
@@ -203,81 +207,85 @@ export default function LibraryPage() {
                   ? 'Describe the research topic or concept you are looking for...'
                   : 'Search by title, author, abstract, DOI, or tag...'
               }
-              className="w-full pl-9 pr-9 py-2 text-sm bg-stone-50 border border-stone-200 rounded-md focus:outline-none focus:ring-1 focus:ring-stone-400 focus:bg-white transition-all text-stone-800 placeholder-stone-400 font-sans"
+              className="pl-9 pr-10"
             />
             {searchInput && (
               <button
                 type="button"
                 onClick={handleClearSearch}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600"
+                aria-label="Clear search query"
                 title="Clear search"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-[var(--rf-radius-control)] text-[var(--rf-text-muted)] hover:text-[var(--rf-ink-primary)] hover:bg-[var(--rf-bg-subtle)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-accent)]"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
           </div>
-
-          {allTags.length > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-              <span className="text-xs font-mono text-stone-400 pl-2">Filter:</span>
-              <button
-                onClick={() => setSelectedTag('')}
-                className={`px-2.5 py-1 text-xs rounded-md transition-colors ${
-                  !selectedTag
-                    ? 'bg-stone-900 text-stone-100 font-medium'
-                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                }`}
-              >
-                All
-              </button>
-              {allTags.slice(0, 5).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setSelectedTag(selectedTag === t ? '' : t)}
-                  className={`px-2.5 py-1 text-xs rounded-md transition-colors ${
-                    selectedTag === t
-                      ? 'bg-stone-900 text-stone-100 font-medium'
-                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                  }`}
-                >
-                  #{t}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
+        {allTags.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--rf-border)]">
+            <span className="text-xs font-medium text-[var(--rf-text-secondary)] mr-1">
+              Tags on this page:
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedTag('')}
+              aria-pressed={!selectedTag}
+              className={`px-2.5 py-1 text-xs font-medium rounded-[var(--rf-radius-control)] border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-accent)] ${
+                !selectedTag
+                  ? 'bg-[var(--rf-ink-primary)] text-[var(--rf-bg-surface)] border-transparent'
+                  : 'bg-[var(--rf-bg-subtle)] text-[var(--rf-text-secondary)] border-[var(--rf-border)] hover:border-[var(--rf-border-strong)] hover:text-[var(--rf-ink-primary)]'
+              }`}
+            >
+              All
+            </button>
+            {allTags.slice(0, 6).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setSelectedTag(selectedTag === t ? '' : t)}
+                aria-pressed={selectedTag === t}
+                className={`px-2.5 py-1 text-xs font-mono rounded-[var(--rf-radius-control)] border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-accent)] ${
+                  selectedTag === t
+                    ? 'bg-[var(--rf-ink-primary)] text-[var(--rf-bg-surface)] border-transparent'
+                    : 'bg-[var(--rf-bg-subtle)] text-[var(--rf-text-secondary)] border-[var(--rf-border)] hover:border-[var(--rf-border-strong)] hover:text-[var(--rf-ink-primary)]'
+                }`}
+              >
+                #{t}
+              </button>
+            ))}
+          </div>
+        )}
+
         {searchMode === 'semantic' && searchInput.trim().length === 1 && (
-          <p className="text-[11px] text-stone-500 px-1">
+          <p className="text-xs text-[var(--rf-text-muted)]">
             Enter at least 2 characters to run semantic search.
           </p>
         )}
-      </div>
+      </section>
 
-      {/* Error Banner */}
       {papersError && (
-        <div className="p-4 bg-red-50 text-red-700 rounded-lg text-xs flex items-center justify-between border border-red-200">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{papersError}</span>
-          </div>
-          <button
-            onClick={() => loadData(currentPage, activeSearch, searchMode)}
-            className="underline font-medium hover:text-red-900"
-          >
-            Retry
-          </button>
-        </div>
+        <StatusBanner
+          variant="error"
+          message={papersError}
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => loadData(currentPage, activeSearch, searchMode)}
+            >
+              Retry
+            </Button>
+          }
+        />
       )}
 
-      {/* Results Count & Active Search Metadata */}
-      <div className="flex items-center justify-between text-xs font-mono text-stone-500 px-1">
-        <span>
+      {/* Results Count & Active Query Status */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--rf-text-secondary)] px-0.5">
+        <span className="font-mono">
           {papersLoading ? (
-            <span className="inline-flex items-center gap-1.5">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>Loading publications...</span>
-            </span>
+            <LoadingState compact label="Loading publications..." />
           ) : pagination.total > 0 ? (
             `Showing ${(pagination.page - 1) * pagination.limit + 1}–${Math.min(
               pagination.page * pagination.limit,
@@ -287,91 +295,97 @@ export default function LibraryPage() {
             '0 publications'
           )}
         </span>
-        {activeSearch && (
-          <span className="text-amber-800">
-            Filtered by query: "{activeSearch}"
-          </span>
-        )}
+
+        <div className="flex flex-wrap items-center gap-3">
+          {selectedTag && (
+            <button
+              type="button"
+              onClick={() => setSelectedTag('')}
+              className="text-xs text-[var(--rf-accent)] hover:text-[var(--rf-accent-deep)] underline underline-offset-2 cursor-pointer"
+            >
+              Clear tag filter (#{selectedTag})
+            </button>
+          )}
+          {activeSearch && (
+            <span className="text-[var(--rf-amber-text)] font-medium">
+              Query: &ldquo;{activeSearch}&rdquo;
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Paper List Content */}
       <div className="space-y-3">
         {papersLoading ? (
-          <div className="p-16 text-center bg-white rounded-lg border border-stone-200">
-            <Loader2 className="h-7 w-7 text-stone-400 animate-spin mx-auto mb-3" />
-            <p className="text-stone-600 font-medium text-sm">Querying research library...</p>
-            <p className="text-stone-400 text-xs mt-1">Retrieving publications from MongoDB</p>
-          </div>
+          <LoadingState
+            label="Querying research library..."
+            detail="Retrieving matching bibliographic records"
+          />
         ) : displayedPapers.length === 0 ? (
-          <div className="p-12 text-center bg-white rounded-lg border border-dashed border-stone-300">
-            <BookOpen className="h-8 w-8 text-stone-300 mx-auto mb-3" />
-            {activeSearch && searchMode === 'semantic' && searchMeta?.libraryState === 'empty_library' ? (
-              <>
-                <p className="text-stone-700 font-medium text-sm">Your research library is empty.</p>
-                <p className="text-stone-400 text-xs mt-1">
-                  Import papers before running semantic search across your library.
-                </p>
+          activeSearch && searchMode === 'semantic' && searchMeta?.libraryState === 'empty_library' ? (
+            <EmptyState
+              icon={BookOpen}
+              title="Your research library is empty."
+              description="Import papers before running semantic search across your library."
+              action={
                 <Link
                   to="/import"
-                  className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 bg-stone-900 text-stone-50 rounded-md text-xs font-medium hover:bg-stone-800 transition-colors"
+                  className="inline-flex items-center justify-center gap-2 h-9 px-4 text-xs font-medium rounded-[var(--rf-radius-control)] bg-[var(--rf-ink-primary)] text-[var(--rf-bg-surface)] hover:bg-[var(--rf-ink-hover)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-accent)]"
                 >
-                  <PlusCircle className="h-3.5 w-3.5" />
+                  <PlusCircle className="h-4 w-4" aria-hidden="true" />
                   <span>Import Your First Paper</span>
                 </Link>
-              </>
-            ) : activeSearch && searchMode === 'semantic' && searchMeta?.libraryState === 'no_usable_embeddings' ? (
-              <>
-                <p className="text-stone-700 font-medium text-sm">
-                  Semantic embeddings are not available yet.
-                </p>
-                <p className="text-stone-400 text-xs mt-1">
-                  Your library has publications, but usable embeddings have not finished generating yet.
-                </p>
-                <div className="mt-3 flex items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleModeChange('keyword')}
-                    className="px-3 py-1.5 bg-stone-900 hover:bg-stone-800 text-stone-50 rounded-md text-xs font-medium transition-colors"
-                  >
+              }
+            />
+          ) : activeSearch &&
+            searchMode === 'semantic' &&
+            searchMeta?.libraryState === 'no_usable_embeddings' ? (
+            <EmptyState
+              icon={Sparkles}
+              title="Semantic embeddings are not available yet."
+              description="Your library has publications, but usable semantic embeddings have not finished generating yet."
+              action={
+                <>
+                  <Button onClick={() => handleModeChange('keyword')}>
                     Use Keyword Search
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleClearSearch}
-                    className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-md text-xs font-medium transition-colors"
-                  >
+                  </Button>
+                  <Button variant="secondary" onClick={handleClearSearch}>
                     Clear Search
-                  </button>
-                </div>
-              </>
-            ) : activeSearch ? (
-              <>
-                <p className="text-stone-700 font-medium text-sm">No publications match your search query.</p>
-                <p className="text-stone-400 text-xs mt-1">Try refining search terms or clearing the filter.</p>
-                <button
-                  type="button"
-                  onClick={handleClearSearch}
-                  className="mt-3 px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-md text-xs font-medium transition-colors"
-                >
+                  </Button>
+                </>
+              }
+            />
+          ) : activeSearch || selectedTag ? (
+            <EmptyState
+              icon={Search}
+              title="No publications match your search query."
+              description={
+                selectedTag
+                  ? 'Try clearing the page tag filter or refining your search terms.'
+                  : 'Try refining search terms or clearing the active filter.'
+              }
+              action={
+                <Button variant="secondary" onClick={handleClearSearch}>
                   Clear Search
-                </button>
-              </>
-            ) : (
-              <>
-                <p className="text-stone-700 font-medium text-sm">Your research library is empty.</p>
-                <p className="text-stone-400 text-xs mt-1">
-                  Ingest academic publications via Crossref DOI lookup or enter bibliographic records manually.
-                </p>
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={BookOpen}
+              title="Your research library is empty."
+              description="Ingest academic publications via DOI lookup across Crossref, DataCite, and arXiv or enter bibliographic records manually."
+              action={
                 <Link
                   to="/import"
-                  className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 bg-stone-900 text-stone-50 rounded-md text-xs font-medium hover:bg-stone-800 transition-colors"
+                  className="inline-flex items-center justify-center gap-2 h-9 px-4 text-xs font-medium rounded-[var(--rf-radius-control)] bg-[var(--rf-ink-primary)] text-[var(--rf-bg-surface)] hover:bg-[var(--rf-ink-hover)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-accent)]"
                 >
-                  <PlusCircle className="h-3.5 w-3.5" />
+                  <PlusCircle className="h-4 w-4" aria-hidden="true" />
                   <span>Import Your First Paper</span>
                 </Link>
-              </>
-            )}
-          </div>
+              }
+            />
+          )
         ) : (
           displayedPapers.map((paper) => {
             const paperId = paper.id || paper._id;
@@ -385,90 +399,14 @@ export default function LibraryPage() {
             );
 
             return (
-              <article
+              <PaperListRow
                 key={paperId}
-                className="bg-white p-5 rounded-lg border border-stone-200/90 shadow-2xs hover:border-stone-300 hover:shadow-xs transition-all flex flex-col justify-between group"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-4">
-                    <h2 className="font-serif text-lg font-semibold text-stone-900 group-hover:text-stone-700 leading-snug">
-                      <Link to={`/library/${paperId}`} className="hover:underline">
-                        {paper.title}
-                      </Link>
-                    </h2>
-                    <div className="flex items-center gap-2 shrink-0 mt-0.5">
-                      {typeof paper.similarityScore === 'number' && Number.isFinite(paper.similarityScore) && (
-                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200/70 text-[11px] font-mono">
-                          Similarity: {paper.similarityScore.toFixed(2)}
-                        </span>
-                      )}
-                      {paper.year && (
-                        <span className="text-xs font-mono text-stone-400">
-                          {paper.year}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <p className="text-xs font-medium text-stone-600 mt-1.5">
-                    {Array.isArray(paper.authors) ? paper.authors.join(', ') : paper.authors}
-                  </p>
-
-                  {paper.venue && (
-                    <p className="text-xs text-stone-400 italic mt-0.5">
-                      {paper.venue}
-                    </p>
-                  )}
-
-                  {paper.abstract && (
-                    <p className="text-xs text-stone-600 leading-relaxed mt-2.5 line-clamp-2 text-justify">
-                      {paper.abstract}
-                    </p>
-                  )}
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {paper.tags?.map((tag) => (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => setSelectedTag(selectedTag === tag ? '' : tag)}
-                        className={`px-2 py-0.5 rounded text-[11px] font-mono transition-colors ${
-                          selectedTag === tag
-                            ? 'bg-stone-900 text-stone-50'
-                            : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                        }`}
-                      >
-                        #{tag}
-                      </button>
-                    ))}
-                    {paperCollections.map((col) => (
-                      <span
-                        key={col.id || col._id}
-                        className="px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200/60 rounded text-[11px] font-medium"
-                      >
-                        {col.name}
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    {paper.doi && (
-                      <span className="font-mono text-[11px] text-stone-400">
-                        DOI: {paper.doi}
-                      </span>
-                    )}
-                    <Link
-                      to={`/library/${paper.id}`}
-                      className="text-stone-700 hover:text-stone-950 font-medium inline-flex items-center gap-1"
-                    >
-                      <span>Read Summary</span>
-                      <ExternalLink className="h-3 w-3" />
-                    </Link>
-                  </div>
-                </div>
-              </article>
+                paper={paper}
+                collections={paperCollections}
+                selectedTag={selectedTag}
+                onTagClick={(tag) => setSelectedTag(selectedTag === tag ? '' : tag)}
+                actionLabel="Read Summary"
+              />
             );
           })
         )}
@@ -476,31 +414,34 @@ export default function LibraryPage() {
 
       {/* Pagination Controls */}
       {pagination.totalPages > 1 && (
-        <div className="flex items-center justify-between pt-4 border-t border-stone-200 text-xs font-mono">
-          <button
-            type="button"
+        <nav
+          aria-label="Library pagination"
+          className="flex items-center justify-between pt-4 border-t border-[var(--rf-border)] text-xs"
+        >
+          <Button
+            variant="secondary"
+            size="sm"
             disabled={pagination.page <= 1 || papersLoading}
             onClick={() => handlePageChange(pagination.page - 1)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-stone-200 bg-white hover:bg-stone-50 disabled:opacity-40 disabled:hover:bg-white text-stone-700 transition-colors"
           >
-            <ChevronLeft className="h-3.5 w-3.5" />
+            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Previous</span>
-          </button>
+          </Button>
 
-          <span className="text-stone-500">
+          <span className="font-mono text-[var(--rf-text-secondary)]">
             Page {pagination.page} of {pagination.totalPages}
           </span>
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             disabled={pagination.page >= pagination.totalPages || papersLoading}
             onClick={() => handlePageChange(pagination.page + 1)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-stone-200 bg-white hover:bg-stone-50 disabled:opacity-40 disabled:hover:bg-white text-stone-700 transition-colors"
           >
             <span>Next</span>
-            <ChevronRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+        </nav>
       )}
     </div>
   );

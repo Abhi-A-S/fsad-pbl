@@ -536,4 +536,22 @@ describe('LibraryPage (Catalog & Search)', () => {
 
     expect(paperApi.searchPapers).not.toHaveBeenCalled();
   });
+
+  it('exposes accessible search input and clear button labels alongside page-scoped tag notice', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<LibraryPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Attention Is All You Need')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText('Tags on this page:')).toBeInTheDocument();
+    const searchInput = screen.getByLabelText('Keyword search query');
+    await user.type(searchInput, 'residual');
+
+    const clearBtn = screen.getByRole('button', { name: 'Clear search query' });
+    await user.click(clearBtn);
+
+    expect(searchInput).toHaveValue('');
+  });
 });

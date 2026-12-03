@@ -2,40 +2,44 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Search,
+  Check,
   CheckCircle2,
-  AlertCircle,
   Save,
-  Loader2,
-  FileText,
-  Sparkles,
   Edit3,
+  Globe,
 } from 'lucide-react';
 import { useLibrary } from '../context/LibraryContext.jsx';
+import {
+  Badge,
+  Button,
+  FormField,
+  Input,
+  PageHeader,
+  StatusBanner,
+} from '../components/ui/index.js';
 
 export default function ImportDoiPage() {
   const navigate = useNavigate();
   const { lookupDoi, addPaper, checkDuplicateDoi, collections, addPaperToCollection } = useLibrary();
 
-  // Mode: 'doi' for DOI metadata lookup, 'manual' for direct manual entry
   const [entryMode, setEntryMode] = useState('doi');
 
-  // DOI Lookup state
   const [doiInput, setDoiInput] = useState('10.1038/nature14539');
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState('');
 
-  // Metadata form state
   const [metadata, setMetadata] = useState(null);
   const [saveLoading, setSaveLoading] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [partialSaveWarning, setPartialSaveWarning] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [selectedCollections, setSelectedCollections] = useState([]);
 
-  // Switch to Manual Entry mode
   const handleSwitchToManual = (initialDoi = '') => {
     setEntryMode('manual');
     setLookupError('');
     setSaveError('');
+    setPartialSaveWarning('');
     setSavedSuccess(false);
     setMetadata({
       title: '',
@@ -52,17 +56,16 @@ export default function ImportDoiPage() {
     });
   };
 
-  // Switch back to DOI Lookup mode
   const handleSwitchToDoi = () => {
     setEntryMode('doi');
     setSaveError('');
+    setPartialSaveWarning('');
     setSavedSuccess(false);
     if (!metadata || !metadata.title) {
       setMetadata(null);
     }
   };
 
-  // Perform DOI Lookup via backend GET /api/papers/lookup?doi=...
   const handleLookup = async (e) => {
     e.preventDefault();
     const cleanDoi = doiInput.trim();
@@ -70,9 +73,9 @@ export default function ImportDoiPage() {
 
     setLookupError('');
     setSaveError('');
+    setPartialSaveWarning('');
     setSavedSuccess(false);
 
-    // Immediate client hint if already in loaded library
     if (checkDuplicateDoi(cleanDoi)) {
       setLookupError(`Notice: DOI "${cleanDoi}" already exists in your library.`);
       return;
@@ -133,14 +136,13 @@ export default function ImportDoiPage() {
     }));
   };
 
-  // Submit edited form to backend POST /api/papers
   const handleSave = async (e) => {
     e.preventDefault();
     if (saveLoading || savedSuccess) return;
 
     setSaveError('');
+    setPartialSaveWarning('');
 
-    // Client-side validations
     const title = metadata?.title?.trim();
     if (!title) {
       setSaveError('Publication title is required.');
@@ -155,7 +157,6 @@ export default function ImportDoiPage() {
       return;
     }
 
-    // Build payload using EDITED metadata values only
     const payload = {
       title,
       authors,
@@ -180,7 +181,11 @@ export default function ImportDoiPage() {
       }
     }
 
-    if (metadata.publicationDate && typeof metadata.publicationDate === 'string' && metadata.publicationDate.trim()) {
+    if (
+      metadata.publicationDate &&
+      typeof metadata.publicationDate === 'string' &&
+      metadata.publicationDate.trim()
+    ) {
       payload.publicationDate = metadata.publicationDate.trim();
     }
 
@@ -211,7 +216,7 @@ export default function ImportDoiPage() {
         );
         const failed = results.filter((r) => r.status === 'rejected');
         if (failed.length > 0) {
-          setSaveError(
+          setPartialSaveWarning(
             `Paper saved to library, but failed to assign to ${failed.length} collection(s). You can manage collections from the publication details page.`
           );
           setSaveLoading(false);
@@ -239,351 +244,339 @@ export default function ImportDoiPage() {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      {/* Header */}
-      <div className="border-b border-stone-200 pb-5">
-        <h1 className="font-serif text-2xl md:text-3xl font-semibold tracking-tight text-stone-900">
-          Publication Ingestion & Cataloging
-        </h1>
-        <p className="text-sm text-stone-500 mt-1">
-          Import scholarly literature via DOI lookup (Crossref, DataCite, arXiv & OpenAlex) or enter bibliographic records manually.
-        </p>
-
-        {/* Mode Selector Tabs */}
-        <div className="flex items-center gap-2 mt-4">
-          <button
-            type="button"
-            onClick={handleSwitchToDoi}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-              entryMode === 'doi'
-                ? 'bg-stone-900 text-stone-50 shadow-xs'
-                : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-            }`}
+      <PageHeader
+        title="Publication Ingestion & Cataloging"
+        description="Resolve verified bibliographic records by DOI across Crossref, DataCite, arXiv, and OpenAlex, or enter records manually."
+        actions={
+          <div
+            role="group"
+            aria-label="Import entry mode"
+            className="inline-flex rounded-[var(--rf-radius-control)] border border-[var(--rf-border)] bg-[var(--rf-bg-subtle)] p-0.5"
           >
-            <Search className="h-3.5 w-3.5" />
-            <span>Lookup via DOI</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSwitchToManual()}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-              entryMode === 'manual'
-                ? 'bg-stone-900 text-stone-50 shadow-xs'
-                : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-            }`}
-          >
-            <Edit3 className="h-3.5 w-3.5" />
-            <span>Manual Entry</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Mode A: DOI Lookup Form */}
-      {entryMode === 'doi' && (
-        <div className="bg-white p-6 rounded-xl border border-stone-200 shadow-xs space-y-4">
-          <div className="p-3.5 bg-amber-50/70 border border-amber-200/80 rounded-lg flex items-start gap-3 text-xs text-amber-900">
-            <Sparkles className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-semibold block">Live Multi-Agency DOI Metadata Resolution</span>
-              <span>
-                Enter a published DOI (e.g.{' '}
-                <code className="font-mono font-medium px-1 bg-amber-100/60 rounded">
-                  10.1038/nature14539
-                </code>{' '}
-                or{' '}
-                <code className="font-mono font-medium px-1 bg-amber-100/60 rounded">
-                  10.48550/arXiv.1706.03762
-                </code>
-                ) to fetch peer-reviewed metadata across Crossref, DataCite, arXiv, and OpenAlex. You will be able to review and modify any field before saving to your library.
-              </span>
-            </div>
+            <button
+              type="button"
+              aria-pressed={entryMode === 'doi'}
+              onClick={handleSwitchToDoi}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-accent)] ${
+                entryMode === 'doi'
+                  ? 'bg-[var(--rf-ink-primary)] text-[var(--rf-bg-surface)] shadow-[var(--rf-shadow-card)]'
+                  : 'text-[var(--rf-text-secondary)] hover:text-[var(--rf-ink-primary)]'
+              }`}
+            >
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Lookup via DOI</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={entryMode === 'manual'}
+              onClick={() => handleSwitchToManual()}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-accent)] ${
+                entryMode === 'manual'
+                  ? 'bg-[var(--rf-ink-primary)] text-[var(--rf-bg-surface)] shadow-[var(--rf-shadow-card)]'
+                  : 'text-[var(--rf-text-secondary)] hover:text-[var(--rf-ink-primary)]'
+              }`}
+            >
+              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Manual Entry</span>
+            </button>
           </div>
+        }
+      />
 
+      {/* Primary Workflow: DOI Lookup */}
+      {entryMode === 'doi' && (
+        <section
+          aria-label="DOI Metadata Lookup"
+          className="bg-[var(--rf-bg-surface)] p-6 rounded-[var(--rf-radius-card)] border border-[var(--rf-border)] shadow-[var(--rf-shadow-card)] space-y-4"
+        >
           <form onSubmit={handleLookup} className="space-y-3">
-            <label className="block text-xs font-mono uppercase text-stone-500 font-semibold">
-              Digital Object Identifier (DOI)
-            </label>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <input
+            <FormField
+              id="doi-lookup-input"
+              label="Digital Object Identifier (DOI)"
+              hint={
+                <span>
+                  Supports bare DOIs,{' '}
+                  <code className="font-mono text-[var(--rf-ink-primary)]">
+                    https://doi.org/...
+                  </code>{' '}
+                  links, Crossref DOIs (
+                  <code className="font-mono text-[var(--rf-ink-primary)]">
+                    10.1038/nature14539
+                  </code>
+                  ), and DataCite / arXiv DOIs (
+                  <code className="font-mono text-[var(--rf-ink-primary)]">
+                    10.48550/arXiv.1706.03762
+                  </code>
+                  ).
+                </span>
+              }
+            >
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Input
+                  id="doi-lookup-input"
                   type="text"
                   required
+                  mono
                   value={doiInput}
                   onChange={(e) => setDoiInput(e.target.value)}
                   placeholder="10.xxxx/xxxxx"
-                  className="w-full px-3.5 py-2 text-sm font-mono bg-stone-50 border border-stone-200 rounded-md focus:outline-none focus:ring-1 focus:ring-stone-400 focus:bg-white"
+                  className="flex-1"
                 />
+                <Button type="submit" loading={lookupLoading} className="shrink-0">
+                  {!lookupLoading && <Search className="h-3.5 w-3.5" aria-hidden="true" />}
+                  <span>{lookupLoading ? 'Resolving...' : 'Lookup Metadata'}</span>
+                </Button>
               </div>
-              <button
-                type="submit"
-                disabled={lookupLoading}
-                className="px-4 py-2 bg-stone-900 text-stone-50 text-xs font-medium rounded-md hover:bg-stone-800 disabled:opacity-50 transition-colors inline-flex items-center gap-2 shrink-0 shadow-xs"
-              >
-                {lookupLoading ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>Resolving...</span>
-                  </>
-                ) : (
-                  <>
-                    <Search className="h-3.5 w-3.5" />
-                    <span>Lookup Metadata</span>
-                  </>
-                )}
-              </button>
-            </div>
+            </FormField>
           </form>
 
-          {lookupError && (
-            <div className="p-3 bg-red-50 text-red-700 rounded-md text-xs flex items-center justify-between gap-2 border border-red-200">
-              <div className="flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>{lookupError}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleSwitchToManual(doiInput)}
-                className="underline hover:text-red-900 shrink-0 font-medium"
-              >
-                Enter manually instead
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Mode B Notice: Manual Entry Banner */}
-      {entryMode === 'manual' && (
-        <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-lg flex items-start gap-3 text-xs text-stone-700">
-          <FileText className="h-4 w-4 text-stone-500 shrink-0 mt-0.5" />
-          <div>
-            <span className="font-semibold block text-stone-900">Manual Publication Entry</span>
-            <span>
-              Enter paper metadata directly into the bibliographic record. Title and authors are required; DOI, abstract, venue, and other metadata are optional.
+          <div className="pt-2 border-t border-[var(--rf-border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--rf-text-muted)]">
+            <span className="inline-flex items-center gap-1.5">
+              <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>You can review and edit all resolved fields before saving.</span>
             </span>
+            <button
+              type="button"
+              onClick={() => handleSwitchToManual()}
+              className="text-xs font-medium text-[var(--rf-accent)] hover:text-[var(--rf-accent-deep)] underline underline-offset-2 cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-accent)]"
+            >
+              Prefer to enter fields manually?
+            </button>
           </div>
-        </div>
+
+          {lookupError && (
+            <StatusBanner
+              variant="error"
+              message={lookupError}
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => handleSwitchToManual(doiInput)}
+                >
+                  Enter manually instead
+                </Button>
+              }
+            />
+          )}
+        </section>
       )}
 
-      {/* Metadata Review & Edit Form (Shared for DOI Import & Manual Entry) */}
+      {/* Secondary Workflow Notice: Manual Entry */}
+      {entryMode === 'manual' && (
+        <StatusBanner
+          variant="info"
+          title="Manual Publication Entry"
+          message="Enter bibliographic details directly. Publication title and at least one author are required; DOI, abstract, venue, and links are optional."
+        />
+      )}
+
+      {/* Shared Metadata Verification & Edit Form */}
       {metadata && (
         <form
           onSubmit={handleSave}
-          className="bg-white p-6 rounded-xl border border-stone-200 shadow-xs space-y-5"
+          className="bg-[var(--rf-bg-surface)] p-6 rounded-[var(--rf-radius-card)] border border-[var(--rf-border)] shadow-[var(--rf-shadow-card)] space-y-5"
         >
-          <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-            <div>
-              <h2 className="font-serif text-lg font-semibold text-stone-900">
-                {entryMode === 'manual' ? 'Manual Paper Metadata' : 'Bibliographic Metadata Verification'}
-              </h2>
-              <p className="text-xs text-stone-500">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--rf-border)] pb-4">
+            <div className="space-y-0.5">
+              <h2 className="font-serif text-lg font-semibold text-[var(--rf-ink-primary)]">
                 {entryMode === 'manual'
-                  ? 'Fill in publication fields and persist to your personal MongoDB library.'
-                  : 'Review and modify resolved values prior to persistent cataloging.'}
+                  ? 'Manual Paper Metadata'
+                  : 'Bibliographic Metadata Verification'}
+              </h2>
+              <p className="text-xs text-[var(--rf-text-secondary)]">
+                {entryMode === 'manual'
+                  ? 'Complete publication fields below and save to your personal library.'
+                  : 'Review and refine resolved metadata before adding this record to your library.'}
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {metadata.arxivId && (
-                <span className="text-xs font-mono px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded">
+                <Badge variant="amber" mono>
                   arXiv: {metadata.arxivId}
-                </span>
+                </Badge>
               )}
-              <span className="text-xs font-mono px-2 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
+              <Badge variant="success">
                 {entryMode === 'manual' ? 'Manual Record' : 'Ready for Review'}
-              </span>
+              </Badge>
             </div>
           </div>
 
-          {saveError && (
-            <div className="p-3 bg-red-50 text-red-700 rounded-md text-xs flex items-center gap-2 border border-red-200">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{saveError}</span>
-            </div>
+          {saveError && <StatusBanner variant="error" message={saveError} />}
+          {partialSaveWarning && (
+            <StatusBanner variant="warning" message={partialSaveWarning} />
           )}
 
           <div className="space-y-4">
-            <div>
-              <label className="block text-xs font-mono uppercase text-stone-500 font-semibold mb-1">
-                Publication Title *
-              </label>
-              <input
+            <FormField id="meta-title" label="Publication Title" required>
+              <Input
                 type="text"
                 required
                 value={metadata.title || ''}
                 onChange={(e) => handleFieldChange('title', e.target.value)}
                 placeholder="e.g. Attention Is All You Need"
-                className="w-full px-3 py-2 text-sm bg-stone-50 border border-stone-200 rounded-md focus:outline-none focus:ring-1 focus:ring-stone-400 font-serif font-medium"
+                className="font-serif font-medium"
               />
-            </div>
+            </FormField>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-mono uppercase text-stone-500 font-semibold mb-1">
-                  Authors (comma-separated) *
-                </label>
-                <input
+              <FormField
+                id="meta-authors"
+                label="Authors (comma-separated)"
+                required
+              >
+                <Input
                   type="text"
                   required
                   value={metadata.authors ? metadata.authors.join(', ') : ''}
                   onChange={(e) => handleAuthorsChange(e.target.value)}
                   placeholder="e.g. Yann LeCun, Yoshua Bengio, Geoffrey Hinton"
-                  className="w-full px-3 py-2 text-sm bg-stone-50 border border-stone-200 rounded-md focus:outline-none focus:ring-1 focus:ring-stone-400"
                 />
-              </div>
+              </FormField>
 
-              <div>
-                <label className="block text-xs font-mono uppercase text-stone-500 font-semibold mb-1">
-                  Publication Year
-                </label>
-                <input
+              <FormField id="meta-year" label="Publication Year">
+                <Input
                   type="number"
+                  mono
                   value={metadata.year ?? ''}
                   onChange={(e) => handleFieldChange('year', e.target.value)}
                   placeholder="e.g. 2024"
-                  className="w-full px-3 py-2 text-sm font-mono bg-stone-50 border border-stone-200 rounded-md focus:outline-none focus:ring-1 focus:ring-stone-400"
                 />
-              </div>
+              </FormField>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-mono uppercase text-stone-500 font-semibold mb-1">
-                  Digital Object Identifier (DOI) {entryMode === 'manual' ? '(Optional)' : ''}
-                </label>
-                <input
+              <FormField
+                id="meta-doi"
+                label={`Digital Object Identifier (DOI)${
+                  entryMode === 'manual' ? ' (Optional)' : ''
+                }`}
+              >
+                <Input
                   type="text"
+                  mono
                   value={metadata.doi || ''}
                   onChange={(e) => handleFieldChange('doi', e.target.value)}
                   placeholder="10.xxxx/xxxxx"
-                  className="w-full px-3 py-2 text-sm font-mono bg-stone-50 border border-stone-200 rounded-md focus:outline-none focus:ring-1 focus:ring-stone-400"
                 />
-              </div>
+              </FormField>
 
-              <div>
-                <label className="block text-xs font-mono uppercase text-stone-500 font-semibold mb-1">
-                  Journal / Venue
-                </label>
-                <input
+              <FormField id="meta-venue" label="Journal / Venue">
+                <Input
                   type="text"
                   value={metadata.venue || ''}
                   onChange={(e) => handleFieldChange('venue', e.target.value)}
                   placeholder="e.g. Nature, NeurIPS, IEEE Trans."
-                  className="w-full px-3 py-2 text-sm bg-stone-50 border border-stone-200 rounded-md focus:outline-none focus:ring-1 focus:ring-stone-400"
                 />
-              </div>
+              </FormField>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-mono uppercase text-stone-500 font-semibold mb-1">
-                  Publisher
-                </label>
-                <input
+              <FormField id="meta-publisher" label="Publisher">
+                <Input
                   type="text"
                   value={metadata.publisher || ''}
                   onChange={(e) => handleFieldChange('publisher', e.target.value)}
                   placeholder="e.g. Springer, IEEE, ACM"
-                  className="w-full px-3 py-2 text-sm bg-stone-50 border border-stone-200 rounded-md focus:outline-none focus:ring-1 focus:ring-stone-400"
                 />
-              </div>
+              </FormField>
 
-              <div>
-                <label className="block text-xs font-mono uppercase text-stone-500 font-semibold mb-1">
-                  Canonical URL
-                </label>
-                <input
+              <FormField id="meta-url" label="Canonical URL">
+                <Input
                   type="url"
+                  mono
                   value={metadata.url || ''}
                   onChange={(e) => handleFieldChange('url', e.target.value)}
                   placeholder="https://..."
-                  className="w-full px-3 py-2 text-sm font-mono bg-stone-50 border border-stone-200 rounded-md focus:outline-none focus:ring-1 focus:ring-stone-400"
                 />
-              </div>
+              </FormField>
             </div>
 
-            <div>
-              <label className="block text-xs font-mono uppercase text-stone-500 font-semibold mb-1">
-                Abstract
-              </label>
-              <textarea
+            <FormField id="meta-abstract" label="Abstract">
+              <Input
+                as="textarea"
                 rows={4}
                 value={metadata.abstract || ''}
                 onChange={(e) => handleFieldChange('abstract', e.target.value)}
                 placeholder="Enter or paste paper abstract..."
-                className="w-full px-3 py-2 text-sm bg-stone-50 border border-stone-200 rounded-md focus:outline-none focus:ring-1 focus:ring-stone-400 font-serif leading-relaxed"
+                className="font-serif leading-relaxed"
               />
-            </div>
+            </FormField>
 
-            <div>
-              <label className="block text-xs font-mono uppercase text-stone-500 font-semibold mb-1">
-                Tags & Topic Keywords (comma-separated)
-              </label>
-              <input
+            <FormField id="meta-tags" label="Tags & Topic Keywords (comma-separated)">
+              <Input
                 type="text"
                 value={metadata.tags ? metadata.tags.join(', ') : ''}
                 onChange={(e) => handleTagsChange(e.target.value)}
                 placeholder="Deep Learning, NLP, Architecture"
-                className="w-full px-3 py-2 text-sm bg-stone-50 border border-stone-200 rounded-md focus:outline-none focus:ring-1 focus:ring-stone-400"
               />
-            </div>
+            </FormField>
 
-            {/* Collection assignment on import */}
-            <div>
-              <label className="block text-xs font-mono uppercase text-stone-500 font-semibold mb-1">
+            {/* Collection assignment */}
+            <fieldset className="space-y-2">
+              <legend className="text-[13px] font-medium text-[var(--rf-text-secondary)]">
                 Assign to Initial Collection
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {collections.map((col) => {
-                  const colId = col.id || col._id;
-                  const isChecked = selectedCollections.includes(colId);
-                  return (
-                    <button
-                      type="button"
-                      key={colId}
-                      onClick={() => {
-                        setSelectedCollections((prev) =>
-                          isChecked ? prev.filter((id) => id !== colId) : [...prev, colId]
-                        );
-                      }}
-                      className={`px-3 py-1 rounded-md text-xs font-medium border transition-colors ${
-                        isChecked
-                          ? 'bg-amber-100 text-amber-900 border-amber-300'
-                          : 'bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100'
-                      }`}
-                    >
-                      {col.name} {isChecked && '✓'}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+              </legend>
+              {collections.length === 0 ? (
+                <p className="text-xs text-[var(--rf-text-muted)]">
+                  No collections created yet. You can assign collections later from the paper dossier.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {collections.map((col) => {
+                    const colId = col.id || col._id;
+                    const isChecked = selectedCollections.includes(colId);
+                    return (
+                      <button
+                        type="button"
+                        key={colId}
+                        aria-pressed={isChecked}
+                        onClick={() => {
+                          setSelectedCollections((prev) =>
+                            isChecked ? prev.filter((id) => id !== colId) : [...prev, colId]
+                          );
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--rf-radius-control)] text-xs font-medium border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-accent)] ${
+                          isChecked
+                            ? 'bg-[var(--rf-amber-soft)] text-[var(--rf-amber-text)] border-[var(--rf-amber-border)]'
+                            : 'bg-[var(--rf-bg-subtle)] text-[var(--rf-text-secondary)] border-[var(--rf-border)] hover:border-[var(--rf-border-strong)] hover:text-[var(--rf-ink-primary)]'
+                        }`}
+                      >
+                        {isChecked && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                        <span>{col.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </fieldset>
           </div>
 
-          <div className="pt-4 border-t border-stone-100 flex items-center justify-between">
-            <span className="text-xs text-stone-400 font-mono">
+          <div className="pt-4 border-t border-[var(--rf-border)] flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-[var(--rf-text-muted)] font-mono">
               {metadata.doi ? `DOI: ${metadata.doi}` : 'No DOI assigned'}
             </span>
-            <button
+            <Button
               type="submit"
-              disabled={saveLoading || savedSuccess}
-              className="px-5 py-2.5 bg-stone-900 text-stone-50 text-xs font-medium rounded-md hover:bg-stone-800 disabled:opacity-50 transition-colors inline-flex items-center gap-2 shadow-xs"
+              size="lg"
+              loading={saveLoading}
+              disabled={savedSuccess}
+              className="text-xs"
             >
               {savedSuccess ? (
                 <>
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                  <CheckCircle2 className="h-4 w-4 text-emerald-300" aria-hidden="true" />
                   <span>Added to Library! Redirecting...</span>
                 </>
               ) : saveLoading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Saving to MongoDB...</span>
-                </>
+                <span>Saving publication...</span>
               ) : (
                 <>
-                  <Save className="h-4 w-4" />
+                  <Save className="h-4 w-4" aria-hidden="true" />
                   <span>Confirm & Save to Library</span>
                 </>
               )}
-            </button>
+            </Button>
           </div>
         </form>
       )}

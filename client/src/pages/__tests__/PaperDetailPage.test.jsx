@@ -150,7 +150,7 @@ describe('PaperDetailPage (Publication Dossier)', () => {
     renderPaperDetail();
 
     expect(screen.getByText(/loading publication record/i)).toBeInTheDocument();
-    expect(screen.getByText(/retrieving metadata from mongodb\.\.\./i)).toBeInTheDocument();
+    expect(screen.getByText(/retrieving publication metadata\.\.\./i)).toBeInTheDocument();
 
     resolvePaper({ paper: mockPaper });
   });
@@ -263,7 +263,7 @@ describe('PaperDetailPage (Publication Dossier)', () => {
 
     expect(screen.getByRole('heading', { name: /delete publication/i })).toBeInTheDocument();
     expect(screen.getByText(/are you sure you want to delete/i)).toBeInTheDocument();
-    expect(screen.getByText(/permanently remove the record from mongodb/i)).toBeInTheDocument();
+    expect(screen.getByText(/permanently remove this record from your library/i)).toBeInTheDocument();
 
     // Confirm deletion
     const confirmDeleteBtn = screen.getByRole('button', { name: /^delete$/i });
@@ -1102,6 +1102,40 @@ describe('PaperDetailPage (Publication Dossier)', () => {
           '/graph/paper-123'
         );
       });
+    });
+
+    it('renders arXiv badge, accessible modals closing on Escape, and linked manual citation form', async () => {
+      paperApi.getPaper.mockResolvedValueOnce({
+        paper: { ...mockPaper, arxivId: '1406.2661' },
+      });
+      paperApi.getPaperCitations.mockResolvedValue({
+        citations: [],
+        pagination: { page: 1, limit: 10, total: 0, totalPages: 0 },
+        summary: { outgoingTotal: 0, incomingTotal: 0 },
+      });
+
+      const user = userEvent.setup();
+      renderPaperDetail();
+
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'Generative Adversarial Nets' })).toBeInTheDocument();
+      });
+
+      expect(screen.getByText('arXiv: 1406.2661')).toBeInTheDocument();
+
+      // Open Delete modal and verify accessible dialog + Escape close
+      await user.click(screen.getByRole('button', { name: /delete paper/i }));
+      expect(screen.getByRole('dialog', { name: /delete publication/i })).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog', { name: /delete publication/i })).not.toBeInTheDocument();
+
+      // Open Add Outgoing Citation modal and verify linked External Reference controls
+      await user.click(screen.getByRole('button', { name: /add citation/i }));
+      expect(screen.getByRole('dialog', { name: /add outgoing citation/i })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /external reference/i }));
+      expect(screen.getByLabelText(/doi \(optional\)/i)).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog', { name: /add outgoing citation/i })).not.toBeInTheDocument();
     });
   });
 });

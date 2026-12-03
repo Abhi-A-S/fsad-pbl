@@ -4,6 +4,7 @@ import { AuthProvider } from './context/AuthContext.jsx';
 import { LibraryProvider } from './context/LibraryContext.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import PublicRoute from './components/PublicRoute.jsx';
+import LoadingState from './components/ui/LoadingState.jsx';
 import AppLayout from './layouts/AppLayout.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import LibraryPage from './pages/LibraryPage.jsx';
@@ -18,16 +19,11 @@ const KnowledgeGraphPage = lazy(() => import('./pages/KnowledgeGraphPage.jsx'));
 
 function GraphRouteFallback() {
   return (
-    <div className="min-h-[60vh] flex flex-col items-center justify-center bg-[#fbfbf9] text-stone-800">
-      <div className="flex flex-col items-center gap-3">
-        <div className="h-10 w-10 rounded-lg bg-stone-900 text-stone-100 flex items-center justify-center font-serif text-xl font-semibold shadow-sm animate-pulse">
-          RF
-        </div>
-        <div className="flex items-center gap-2 text-xs font-mono text-stone-500 uppercase tracking-wider">
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-stone-400 animate-ping" />
-          <span>Loading Knowledge Graph...</span>
-        </div>
-      </div>
+    <div className="min-h-[60vh] flex flex-col items-center justify-center bg-[var(--rf-bg-canvas)] text-[var(--rf-ink-primary)]">
+      <LoadingState
+        label="Loading Knowledge Graph..."
+        detail="Preparing interactive network view"
+      />
     </div>
   );
 }

@@ -362,5 +362,17 @@ describe('Knowledge Graph UI components', () => {
       expect(screen.getByText('Semantic Similarity')).toBeInTheDocument();
       expect(screen.getByText('0.790 (79%)')).toBeInTheDocument();
     });
+
+    it('renders Archival Folio selected legend indicator alongside relation items', () => {
+      render(
+        <MemoryRouter>
+          <GraphLegend />
+        </MemoryRouter>
+      );
+
+      expect(screen.getByText('Selected')).toBeInTheDocument();
+      expect(screen.getByText('Center paper')).toBeInTheDocument();
+      expect(screen.getByText('Topic link')).toBeInTheDocument();
+    });
   });
 });

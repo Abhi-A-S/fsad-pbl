@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { screen, waitFor, fireEvent, act, within } from '@testing-library/react';
 import { Routes, Route } from 'react-router-dom';
 import KnowledgeGraphPage from '../KnowledgeGraphPage.jsx';
 import { renderWithProviders } from '../../test/test-utils.jsx';
@@ -389,5 +389,27 @@ describe('KnowledgeGraphPage', () => {
     });
 
     expect(screen.getByTestId('canvas-element-count')).toHaveTextContent('1');
+  });
+
+  it('supports keyboard-accessible node index selection into the inspector panel', async () => {
+    graphApi.getPaperGraph.mockResolvedValue(sampleCombinedPayload);
+
+    renderGraphRoute('/graph/p1');
+
+    await waitFor(() => {
+      expect(screen.getByText(/accessible node index \(3\)/i)).toBeInTheDocument();
+    });
+
+    const summaryEl = screen.getByText(/accessible node index \(3\)/i);
+    fireEvent.click(summaryEl);
+    const detailsRegion = summaryEl.closest('details');
+    const topicNodeBtn = within(detailsRegion).getByRole('button', { name: /transformers/i });
+    fireEvent.click(topicNodeBtn);
+
+    expect(screen.getByRole('heading', { name: '#Transformers' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /open topic workspace/i })).toHaveAttribute(
+      'href',
+      '/topics/t1'
+    );
   });
 });

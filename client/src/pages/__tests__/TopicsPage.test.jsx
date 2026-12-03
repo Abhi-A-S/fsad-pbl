@@ -273,4 +273,24 @@ describe('TopicsPage', () => {
 
     expect(screen.getByText(/failed: 0/i)).toBeInTheDocument();
   });
+
+  it('supports Escape key closing and aria-pressed color selection in topic modals', async () => {
+    const user = userEvent.setup();
+    renderTopics();
+
+    await waitFor(() => {
+      expect(screen.getByText('Attention Mechanisms')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /new topic/i }));
+    expect(screen.getByRole('dialog', { name: /create topic/i })).toBeInTheDocument();
+
+    const emeraldSwatch = screen.getByRole('button', { name: 'Color #059669' });
+    expect(emeraldSwatch).toHaveAttribute('aria-pressed', 'false');
+    await user.click(emeraldSwatch);
+    expect(emeraldSwatch).toHaveAttribute('aria-pressed', 'true');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: /create topic/i })).not.toBeInTheDocument();
+  });
 });
