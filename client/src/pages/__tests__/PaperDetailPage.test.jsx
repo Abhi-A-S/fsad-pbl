@@ -1092,5 +1092,16 @@ describe('PaperDetailPage (Publication Dossier)', () => {
       });
       expect(screen.getByText(/DATABASE_WRITE_FAILED/)).toBeInTheDocument();
     });
+
+    it('renders Explore Graph action linking to the paper knowledge graph route', async () => {
+      renderPaperDetail();
+
+      await waitFor(() => {
+        expect(screen.getByRole('link', { name: /explore graph/i })).toHaveAttribute(
+          'href',
+          '/graph/paper-123'
+        );
+      });
+    });
   });
 });

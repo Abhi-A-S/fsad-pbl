@@ -14,6 +14,7 @@ import {
   RefreshCw,
   HelpCircle,
   Tags,
+  Share2,
 } from 'lucide-react';
 import { useLibrary } from '../context/LibraryContext.jsx';
 import { paperApi } from '../services/paperApi.js';
@@ -1084,6 +1085,14 @@ export default function PaperDetailPage() {
           </div>
 
           <div className="flex items-center gap-3">
+            <Link
+              to={`/graph/${paper.id || id}`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-stone-700 hover:text-stone-900 border border-stone-200 hover:border-stone-300 hover:bg-stone-50 rounded-md text-xs font-medium transition-colors"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              <span>Explore Graph</span>
+            </Link>
+
             <button
               type="button"
               onClick={() => handleStartEnrichment()}

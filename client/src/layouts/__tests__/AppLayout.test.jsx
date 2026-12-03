@@ -110,6 +110,7 @@ describe('AppLayout Component', () => {
     // Navigation links
     expect(screen.getByRole('link', { name: /Library/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^Collections/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Knowledge Graph/i })).toHaveAttribute('href', '/graph');
     expect(screen.getByRole('link', { name: /Import DOI/i })).toBeInTheDocument();
   });
 
