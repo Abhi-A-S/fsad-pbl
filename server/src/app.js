@@ -8,6 +8,7 @@ import authRoutes from './routes/auth.js';
 import paperRoutes from './routes/papers.js';
 import collectionRoutes from './routes/collections.js';
 import topicRoutes from './routes/topics.js';
+import graphRoutes from './routes/graph.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -35,6 +36,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/papers', paperRoutes);
 app.use('/api/collections', collectionRoutes);
 app.use('/api/topics', topicRoutes);
+app.use('/api/graph', graphRoutes);
 
 // Centralized error handler
 app.use(errorHandler);
