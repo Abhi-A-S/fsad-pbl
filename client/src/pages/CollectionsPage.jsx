@@ -3,15 +3,23 @@ import { Link, useParams } from 'react-router-dom';
 import {
   FolderKanban,
   Plus,
-  BookOpen,
   Trash2,
   ArrowRight,
   Loader2,
-  AlertCircle,
-  X,
   RefreshCw,
 } from 'lucide-react';
 import { useLibrary } from '../context/LibraryContext.jsx';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  FormField,
+  Input,
+  LoadingState,
+  Modal,
+  PageHeader,
+  StatusBanner,
+} from '../components/ui/index.js';
 
 export default function CollectionsPage() {
   const {
@@ -84,128 +92,107 @@ export default function CollectionsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-5xl">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-stone-200 pb-5">
-        <div>
-          <h1 className="font-serif text-2xl md:text-3xl font-semibold tracking-tight text-stone-900">
-            Research Collections
-          </h1>
-          <p className="text-sm text-stone-500 mt-1">
-            Group, curate, and structure your papers into thematic research dossiers.
-          </p>
-        </div>
-        <div>
-          <button
-            onClick={handleOpenCreateModal}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md bg-stone-900 text-stone-50 text-xs font-medium hover:bg-stone-800 transition-colors shadow-xs"
-          >
+      <PageHeader
+        title="Research Collections"
+        description="Group, curate, and structure your papers into thematic research dossiers."
+        actions={
+          <Button variant="primary" size="sm" onClick={handleOpenCreateModal}>
             <Plus className="h-4 w-4" />
             <span>New Collection</span>
-          </button>
-        </div>
-      </div>
+          </Button>
+        }
+      />
 
       {/* Global Error Banner */}
       {collectionsError && (
-        <div className="p-4 rounded-lg bg-red-50 border border-red-200 flex items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5 text-xs text-red-800">
-            <AlertCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
-            <div>
-              <p className="font-semibold">Error Loading Collections</p>
-              <p className="mt-0.5 text-red-700">{collectionsError}</p>
-            </div>
-          </div>
-          <button
-            onClick={() => fetchCollections()}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-red-800 bg-red-100 hover:bg-red-200 rounded transition-colors shrink-0"
-          >
-            <RefreshCw className="h-3 w-3" />
-            <span>Retry</span>
-          </button>
-        </div>
+        <StatusBanner
+          variant="error"
+          title="Error Loading Collections"
+          message={collectionsError}
+          action={
+            <Button variant="secondary" size="sm" onClick={() => fetchCollections()}>
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Retry</span>
+            </Button>
+          }
+        />
       )}
 
       {/* Loading State */}
       {collectionsLoading && collections.length === 0 && (
-        <div className="p-16 text-center bg-white rounded-xl border border-stone-200 shadow-2xs">
-          <Loader2 className="h-7 w-7 text-stone-400 animate-spin mx-auto mb-3" />
-          <h2 className="font-serif text-lg font-semibold text-stone-800">
-            Loading Research Collections
-          </h2>
-          <p className="text-xs text-stone-400 mt-1">Retrieving dossiers from MongoDB...</p>
-        </div>
+        <LoadingState
+          label="Loading Research Collections"
+          detail="Retrieving research dossiers..."
+        />
       )}
 
       {/* Empty State */}
       {!collectionsLoading && !collectionsError && collections.length === 0 && (
-        <div className="p-16 text-center bg-white rounded-xl border border-dashed border-stone-300 shadow-2xs max-w-lg mx-auto">
-          <FolderKanban className="h-10 w-10 text-stone-400 mx-auto mb-3" />
-          <h2 className="font-serif text-xl font-semibold text-stone-900">
-            No Research Collections Yet
-          </h2>
-          <p className="text-xs text-stone-500 mt-2 leading-relaxed">
-            Organize your papers into thematic dossiers such as "LLM Reasoning", "Quantum Error
-            Correction", or "Survey Papers".
-          </p>
-          <button
-            onClick={handleOpenCreateModal}
-            className="mt-5 inline-flex items-center gap-2 px-4 py-2 bg-stone-900 text-stone-50 text-xs font-medium rounded-md hover:bg-stone-800 transition-colors shadow-xs"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Create Your First Collection</span>
-          </button>
+        <div className="max-w-lg mx-auto">
+          <EmptyState
+            icon={FolderKanban}
+            title="No Research Collections Yet"
+            description='Organize your papers into thematic dossiers such as "LLM Reasoning", "Quantum Error Correction", or "Survey Papers".'
+            action={
+              <Button variant="primary" size="sm" onClick={handleOpenCreateModal}>
+                <Plus className="h-4 w-4" />
+                <span>Create Your First Collection</span>
+              </Button>
+            }
+          />
         </div>
       )}
 
       {/* Collections Grid */}
       {collections.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {collections.map((col) => {
+            const colId = col.id || col._id;
             const paperCount = Array.isArray(col.papers) ? col.papers.length : 0;
-            const isActive =
-              Boolean(activeColId) && (activeColId === col.id || activeColId === col._id);
+            const isActive = Boolean(activeColId) && activeColId === colId;
 
             return (
-              <div
-                key={col.id || col._id}
-                className={`p-5 rounded-xl border transition-all flex flex-col justify-between ${
+              <article
+                key={colId}
+                className={`p-5 rounded-[var(--rf-radius-card)] border transition-colors flex flex-col justify-between shadow-[var(--rf-shadow-card)] ${
                   isActive
-                    ? 'border-amber-400 bg-amber-50/30 shadow-xs'
-                    : 'border-stone-200 bg-white hover:border-stone-300 shadow-2xs'
+                    ? 'border-[var(--rf-accent)] bg-[var(--rf-accent-soft)]/35 ring-1 ring-[var(--rf-accent-soft)]'
+                    : 'border-[var(--rf-border)] bg-[var(--rf-bg-surface)] hover:border-[var(--rf-border-strong)]'
                 }`}
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <div className="h-7 w-7 rounded-md bg-amber-100 text-amber-900 flex items-center justify-center">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="h-7 w-7 rounded-[var(--rf-radius-control)] bg-[var(--rf-amber-soft)] text-[var(--rf-amber-text)] border border-[var(--rf-amber-border)] flex items-center justify-center">
                       <FolderKanban className="h-4 w-4" />
                     </div>
-                    <span className="font-mono text-xs px-2 py-0.5 bg-stone-100 text-stone-600 rounded">
+                    <Badge variant={isActive ? 'accent' : 'neutral'} mono className="tabular-nums">
                       {paperCount} {paperCount === 1 ? 'paper' : 'papers'}
-                    </span>
+                    </Badge>
                   </div>
 
-                  <h3 className="font-serif text-base font-semibold text-stone-900">
+                  <h3 className="font-serif text-lg font-semibold text-[var(--rf-ink-primary)] leading-snug">
                     {col.name}
                   </h3>
-                  <p className="text-xs text-stone-500 mt-1.5 leading-relaxed line-clamp-2">
+                  <p className="text-xs text-[var(--rf-text-secondary)] mt-1.5 leading-relaxed line-clamp-2">
                     {col.description || 'No description provided.'}
                   </p>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between text-xs">
-                  <span className="font-mono text-[10px] text-stone-400">
+                <div className="mt-4 pt-3 border-t border-[var(--rf-border)] flex items-center justify-between text-xs">
+                  <span className="font-mono text-[11px] text-[var(--rf-text-muted)] tabular-nums">
                     Created {new Date(col.createdAt).toLocaleDateString()}
                   </span>
                   <Link
-                    to={`/collections/${col.id || col._id}`}
-                    className="font-medium text-stone-800 hover:text-stone-950 inline-flex items-center gap-1"
+                    to={`/collections/${colId}`}
+                    className="font-medium text-[var(--rf-ink-primary)] hover:text-[var(--rf-accent)] inline-flex items-center gap-1 transition-colors focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)] rounded-[var(--rf-radius-control)]"
                   >
                     <span>Explore</span>
                     <ArrowRight className="h-3 w-3" />
                   </Link>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
@@ -213,48 +200,44 @@ export default function CollectionsPage() {
 
       {/* Selected Collection View */}
       {selectedCollection && (
-        <div className="mt-8 pt-6 border-t border-stone-200 space-y-4">
-          <div className="flex items-baseline justify-between">
+        <section
+          aria-label={`Collection dossier: ${selectedCollection.name}`}
+          className="mt-8 pt-6 border-t border-[var(--rf-border)] space-y-4"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
             <div>
-              <h2 className="font-serif text-xl font-semibold text-stone-900">
+              <h2 className="font-serif text-xl font-semibold text-[var(--rf-ink-primary)]">
                 Collection: {selectedCollection.name}
               </h2>
-              <p className="text-xs text-stone-500 mt-0.5">
+              <p className="text-xs text-[var(--rf-text-secondary)] mt-0.5">
                 {selectedCollection.description || 'No description provided.'}
               </p>
             </div>
             <Link
               to="/collections"
-              className="text-xs font-mono text-stone-400 hover:text-stone-700"
+              className="text-xs font-mono text-[var(--rf-text-muted)] hover:text-[var(--rf-ink-primary)] transition-colors rounded-[var(--rf-radius-control)] focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)]"
             >
               Close Detail
             </Link>
           </div>
 
           {removeError && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-md flex items-start justify-between gap-2 text-xs text-red-800">
-              <div className="flex items-start gap-2">
-                <AlertCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
-                <span>{removeError}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRemoveError(null)}
-                className="text-red-500 hover:text-red-700 p-0.5"
-                title="Dismiss error"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
+            <StatusBanner
+              variant="error"
+              message={removeError}
+              onDismiss={() => setRemoveError(null)}
+            />
           )}
 
-          <div className="space-y-2">
-            {!Array.isArray(selectedCollection.papers) || selectedCollection.papers.length === 0 ? (
-              <div className="p-8 text-center bg-white rounded-lg border border-dashed border-stone-200 text-xs text-stone-400">
-                No publications currently added to this collection. Navigate to Library to assign papers.
-              </div>
-            ) : (
-              selectedCollection.papers.map((p) => {
+          {!Array.isArray(selectedCollection.papers) || selectedCollection.papers.length === 0 ? (
+            <EmptyState
+              compact
+              title="No publications in this collection"
+              description="No publications currently added to this collection. Navigate to Library to assign papers."
+            />
+          ) : (
+            <div className="bg-[var(--rf-bg-surface)] rounded-[var(--rf-radius-card)] border border-[var(--rf-border)] shadow-[var(--rf-shadow-card)] divide-y divide-[var(--rf-border)]">
+              {selectedCollection.papers.map((p) => {
                 const paperId = typeof p === 'string' ? p : p.id || p._id;
                 const isObject = typeof p === 'object' && p !== null;
                 const title = isObject ? p.title : `Paper ID: ${paperId}`;
@@ -269,28 +252,30 @@ export default function CollectionsPage() {
                 return (
                   <div
                     key={paperId}
-                    className="p-3 bg-white rounded-lg border border-stone-200 flex items-center justify-between gap-4"
+                    className="p-4 hover:bg-[var(--rf-bg-subtle)] transition-colors flex items-center justify-between gap-4"
                   >
                     <div className="min-w-0">
                       <Link
                         to={`/library/${paperId}`}
-                        className="font-serif text-sm font-semibold text-stone-900 hover:underline block truncate"
+                        className="font-serif text-base font-semibold text-[var(--rf-ink-primary)] hover:text-[var(--rf-accent)] transition-colors block truncate focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)] rounded-[var(--rf-radius-control)]"
                       >
                         {title}
                       </Link>
                       {authorsFormatted && (
-                        <p className="text-xs text-stone-500 truncate mt-0.5">
+                        <p className="text-xs text-[var(--rf-text-secondary)] truncate mt-0.5">
                           {authorsFormatted}
                           {yearFormatted}
                         </p>
                       )}
                     </div>
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0">
                       <button
+                        type="button"
                         onClick={() => handleRemovePaper(paperId)}
                         disabled={removingPaperId === paperId}
-                        className="text-xs text-stone-400 hover:text-red-700 p-1 rounded transition-colors disabled:opacity-50"
+                        className="text-xs text-[var(--rf-text-muted)] hover:text-[var(--rf-danger)] hover:bg-[var(--rf-danger-soft)] p-1.5 rounded-[var(--rf-radius-control)] transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)]"
                         title="Remove from this collection"
+                        aria-label="Remove from this collection"
                       >
                         {removingPaperId === paperId ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -300,126 +285,97 @@ export default function CollectionsPage() {
                       </button>
                       <Link
                         to={`/library/${paperId}`}
-                        className="text-xs text-stone-600 hover:text-stone-900 font-medium"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[var(--rf-ink-primary)] border border-[var(--rf-border)] bg-[var(--rf-bg-surface)] hover:bg-[var(--rf-bg-subtle)] rounded-[var(--rf-radius-control)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)]"
                       >
                         Open
                       </Link>
                     </div>
                   </div>
                 );
-              })
-            )}
-          </div>
-        </div>
+              })}
+            </div>
+          )}
+        </section>
       )}
 
       {/* Collection Not Found Fallback */}
       {activeColId && !selectedCollection && !collectionsLoading && collections.length > 0 && (
-        <div className="mt-8 p-8 text-center bg-white rounded-xl border border-stone-200 max-w-md mx-auto">
-          <FolderKanban className="h-8 w-8 text-stone-300 mx-auto mb-3" />
-          <h2 className="font-serif text-lg font-semibold text-stone-800">
-            Collection Not Found
-          </h2>
-          <p className="text-xs text-stone-500 mt-1">
-            The requested research dossier does not exist in your account.
-          </p>
-          <Link
-            to="/collections"
-            className="mt-4 inline-block px-4 py-2 bg-stone-900 text-stone-100 rounded-md text-xs font-medium hover:bg-stone-800 transition-colors"
-          >
-            Return to Collections
-          </Link>
+        <div className="mt-8 max-w-md mx-auto">
+          <EmptyState
+            icon={FolderKanban}
+            title="Collection Not Found"
+            description="The requested research dossier does not exist in your account."
+            action={
+              <Link
+                to="/collections"
+                className="inline-flex items-center justify-center px-4 py-2 bg-[var(--rf-ink-primary)] hover:bg-[var(--rf-ink-hover)] text-white rounded-[var(--rf-radius-control)] text-xs font-medium transition-colors"
+              >
+                Return to Collections
+              </Link>
+            }
+          />
         </div>
       )}
 
       {/* Create Collection Modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl border border-stone-200 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-serif text-lg font-semibold text-stone-900">
-                Create New Research Collection
-              </h3>
-              <button
-                type="button"
-                onClick={() => !isSubmitting && setShowCreateModal(false)}
-                disabled={isSubmitting}
-                className="text-stone-400 hover:text-stone-600 disabled:opacity-50"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <Modal
+        open={showCreateModal}
+        onClose={() => !isSubmitting && setShowCreateModal(false)}
+        title="Create New Research Collection"
+        size="md"
+        disableClose={isSubmitting}
+      >
+        {createError && <StatusBanner variant="error" message={createError} />}
 
-            {createError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-md flex items-start gap-2 text-xs text-red-800">
-                <AlertCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
-                <span>{createError}</span>
-              </div>
-            )}
+        <form onSubmit={handleCreate} className="space-y-4">
+          <FormField id="create-collection-name" label="Collection Name" required>
+            <Input
+              type="text"
+              required
+              disabled={isSubmitting}
+              maxLength={100}
+              value={newColName}
+              onChange={(e) => {
+                setNewColName(e.target.value);
+                if (createError) setCreateError(null);
+              }}
+              placeholder="e.g. LLM Reasoning Benchmarks"
+            />
+          </FormField>
 
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div>
-                <label className="block text-xs font-mono uppercase text-stone-500 font-semibold mb-1">
-                  Collection Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  disabled={isSubmitting}
-                  maxLength={100}
-                  value={newColName}
-                  onChange={(e) => {
-                    setNewColName(e.target.value);
-                    if (createError) setCreateError(null);
-                  }}
-                  placeholder="e.g. LLM Reasoning Benchmarks"
-                  className="w-full px-3 py-2 text-sm bg-stone-50 border border-stone-200 rounded-md focus:outline-none focus:ring-1 focus:ring-stone-400 disabled:opacity-60"
-                />
-              </div>
+          <FormField id="create-collection-desc" label="Description">
+            <Input
+              as="textarea"
+              rows={3}
+              disabled={isSubmitting}
+              maxLength={1000}
+              value={newColDesc}
+              onChange={(e) => setNewColDesc(e.target.value)}
+              placeholder="Thematic scope and objectives for this collection..."
+            />
+          </FormField>
 
-              <div>
-                <label className="block text-xs font-mono uppercase text-stone-500 font-semibold mb-1">
-                  Description
-                </label>
-                <textarea
-                  rows={3}
-                  disabled={isSubmitting}
-                  maxLength={1000}
-                  value={newColDesc}
-                  onChange={(e) => setNewColDesc(e.target.value)}
-                  placeholder="Thematic scope and objectives for this collection..."
-                  className="w-full px-3 py-2 text-sm bg-stone-50 border border-stone-200 rounded-md focus:outline-none focus:ring-1 focus:ring-stone-400 disabled:opacity-60"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-stone-100">
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 border border-stone-200 rounded-md text-xs font-medium text-stone-600 hover:bg-stone-50 disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting || !newColName.trim()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-stone-900 text-stone-100 rounded-md text-xs font-medium hover:bg-stone-800 disabled:opacity-50"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      <span>Creating...</span>
-                    </>
-                  ) : (
-                    <span>Create Collection</span>
-                  )}
-                </button>
-              </div>
-            </form>
+          <div className="flex justify-end gap-2 pt-3 border-t border-[var(--rf-border)]">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={isSubmitting}
+              onClick={() => setShowCreateModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              loading={isSubmitting}
+              disabled={isSubmitting || !newColName.trim()}
+            >
+              <span>{isSubmitting ? 'Creating...' : 'Create Collection'}</span>
+            </Button>
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
     </div>
   );
 }

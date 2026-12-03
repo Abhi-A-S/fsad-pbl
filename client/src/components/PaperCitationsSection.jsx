@@ -5,19 +5,26 @@ import {
   Plus,
   Trash2,
   Loader2,
-  AlertCircle,
-  Check,
   X,
   RefreshCw,
   ExternalLink,
   Search,
 } from 'lucide-react';
 import { paperApi } from '../services/paperApi.js';
+import {
+  Badge,
+  Button,
+  FormField,
+  Input,
+  LoadingState,
+  Modal,
+  StatusBanner,
+} from './ui/index.js';
 
 const PROVENANCE_LABELS = {
-  user_manual: { label: 'Manual', className: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
-  openalex: { label: 'OpenAlex', className: 'bg-sky-50 text-sky-800 border-sky-200' },
-  crossref: { label: 'Crossref', className: 'bg-amber-50 text-amber-800 border-amber-200' },
+  user_manual: { label: 'Manual', variant: 'accent' },
+  openalex: { label: 'OpenAlex', variant: 'neutral' },
+  crossref: { label: 'Crossref', variant: 'amber' },
 };
 
 function CitationCard({ citation, onRemove, removingId }) {
@@ -36,58 +43,54 @@ function CitationCard({ citation, onRemove, removingId }) {
   const displayDoi = isInternal ? linkedPaper.doi : citation.targetDoi;
 
   return (
-    <div className="p-3.5 bg-stone-50/80 border border-stone-200/80 rounded-lg flex items-start justify-between gap-3">
-      <div className="min-w-0 space-y-1">
+    <article className="p-3.5 hover:bg-[var(--rf-bg-subtle)] transition-colors flex items-start justify-between gap-3">
+      <div className="min-w-0 space-y-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-mono font-medium ${
-              isInternal
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                : 'bg-stone-100 text-stone-700 border-stone-200'
-            }`}
-          >
+          <Badge variant={isInternal ? 'success' : 'neutral'} mono>
             {isInternal ? 'In Library' : 'External Reference'}
-          </span>
-          <span
-            className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-mono font-medium ${prov.className}`}
-          >
+          </Badge>
+          <Badge variant={prov.variant} mono>
             {prov.label}
-          </span>
+          </Badge>
         </div>
 
         {isInternal ? (
           <Link
             to={`/library/${linkedPaper.id}`}
-            className="block text-sm font-medium text-stone-900 hover:text-amber-700 hover:underline leading-snug"
+            className="block font-serif text-[15px] font-semibold text-[var(--rf-ink-primary)] hover:text-[var(--rf-accent)] transition-colors leading-snug focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)] rounded-[var(--rf-radius-control)]"
           >
             {displayTitle}
           </Link>
         ) : (
-          <div className="text-sm font-medium text-stone-900 leading-snug">{displayTitle}</div>
+          <div className="font-serif text-[15px] font-semibold text-[var(--rf-ink-primary)] leading-snug">
+            {displayTitle}
+          </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-stone-500">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[var(--rf-text-secondary)]">
           {Array.isArray(displayAuthors) && displayAuthors.length > 0 && (
             <span>
               {displayAuthors.slice(0, 3).join(', ')}
               {displayAuthors.length > 3 ? ' et al.' : ''}
             </span>
           )}
-          {displayYear && <span className="font-mono">{displayYear}</span>}
-          {displayVenue && <span className="italic">{displayVenue}</span>}
+          {displayYear && (
+            <span className="font-mono tabular-nums text-[var(--rf-text-muted)]">{displayYear}</span>
+          )}
+          {displayVenue && <span className="italic text-[var(--rf-text-muted)]">{displayVenue}</span>}
           {displayDoi && (
             <a
               href={`https://doi.org/${displayDoi}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-0.5 font-mono text-amber-700 hover:underline"
+              className="inline-flex items-center gap-1 font-mono text-[var(--rf-accent)] hover:text-[var(--rf-accent-deep)] hover:underline"
             >
               <span>doi:{displayDoi}</span>
               <ExternalLink className="h-3 w-3" />
             </a>
           )}
           {!isInternal && !displayDoi && citation.targetExternalKey && (
-            <span className="font-mono text-stone-400">{citation.targetExternalKey}</span>
+            <span className="font-mono text-[var(--rf-text-muted)]">{citation.targetExternalKey}</span>
           )}
         </div>
       </div>
@@ -96,7 +99,7 @@ function CitationCard({ citation, onRemove, removingId }) {
         type="button"
         onClick={() => onRemove(citation.id)}
         disabled={removingId === citation.id}
-        className="shrink-0 p-1.5 text-stone-400 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors disabled:opacity-50"
+        className="shrink-0 p-1.5 text-[var(--rf-text-muted)] hover:text-[var(--rf-danger)] hover:bg-[var(--rf-danger-soft)] rounded-[var(--rf-radius-control)] transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)]"
         title="Remove citation"
         aria-label={`Remove citation ${displayTitle}`}
       >
@@ -106,7 +109,7 @@ function CitationCard({ citation, onRemove, removingId }) {
           <Trash2 className="h-4 w-4" />
         )}
       </button>
-    </div>
+    </article>
   );
 }
 
@@ -306,128 +309,101 @@ export default function PaperCitationsSection({ paper }) {
   return (
     <section
       aria-label="Citations Workspace"
-      className="pt-5 border-t border-stone-100 space-y-4"
+      className="pt-6 border-t border-[var(--rf-border)] space-y-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <GitCommitHorizontal className="h-4 w-4 text-stone-500" />
-          <h3 className="text-xs font-mono uppercase tracking-wider text-stone-400 font-semibold">
+        <div className="flex flex-wrap items-center gap-2">
+          <GitCommitHorizontal className="h-4 w-4 text-[var(--rf-text-muted)]" />
+          <h3 className="text-[11px] font-mono uppercase tracking-[0.06em] text-[var(--rf-text-muted)] font-semibold">
             Citations
           </h3>
-          <span className="text-xs font-mono text-stone-500">
+          <span className="text-xs font-mono text-[var(--rf-text-secondary)] tabular-nums">
             ({summary.outgoingTotal} outgoing · {summary.incomingTotal} incoming)
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Citation extraction provider"
-            value={provider}
-            onChange={(e) => setProvider(e.target.value)}
-            disabled={extracting}
-            className="px-2.5 py-1.5 bg-white border border-stone-200 rounded-md text-xs text-stone-700"
-          >
-            <option value="auto">Auto (OpenAlex → Crossref)</option>
-            <option value="openalex">OpenAlex Only</option>
-            <option value="crossref">Crossref Only</option>
-          </select>
+          <div className="w-48">
+            <Input
+              as="select"
+              aria-label="Citation extraction provider"
+              value={provider}
+              onChange={(e) => setProvider(e.target.value)}
+              disabled={extracting}
+              className="py-1.5 text-xs"
+            >
+              <option value="auto">Auto (OpenAlex → Crossref)</option>
+              <option value="openalex">OpenAlex Only</option>
+              <option value="crossref">Crossref Only</option>
+            </Input>
+          </div>
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => handleExtract({ dryRun: true })}
             disabled={extracting}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 rounded-md text-xs font-medium transition-colors disabled:opacity-50"
           >
             <Search className="h-3.5 w-3.5" />
             <span>Preview Extract</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="sm"
             onClick={() => handleExtract({ dryRun: false })}
-            disabled={extracting}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-stone-900 hover:bg-stone-800 text-stone-100 rounded-md text-xs font-medium transition-colors disabled:opacity-50"
+            loading={extracting}
           >
-            {extracting ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                <span>Extracting...</span>
-              </>
-            ) : (
-              <>
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>Extract Citations</span>
-              </>
-            )}
-          </button>
+            {!extracting && <RefreshCw className="h-3.5 w-3.5" />}
+            <span>{extracting ? 'Extracting...' : 'Extract Citations'}</span>
+          </Button>
 
-          <button
-            type="button"
-            onClick={handleOpenAddModal}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 rounded-md text-xs font-medium transition-colors"
-          >
+          <Button variant="secondary" size="sm" onClick={handleOpenAddModal}>
             <Plus className="h-3.5 w-3.5" />
             <span>Add Citation</span>
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Add citation confirmation */}
       {addSuccess && (
-        <div className="p-2.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md text-xs flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Check className="h-4 w-4 text-emerald-600 shrink-0" />
-            <span>{addSuccess}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setAddSuccess(null)}
-            className="text-emerald-700 hover:text-emerald-950 p-0.5"
-            aria-label="Dismiss citation confirmation"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        <StatusBanner
+          variant="success"
+          message={addSuccess}
+          onDismiss={() => setAddSuccess(null)}
+        />
       )}
 
       {/* Extraction error banner */}
       {extractError && (
-        <div className="p-3 bg-red-50 text-red-700 border border-red-200 rounded-md text-xs flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{extractError}</span>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
+        <StatusBanner
+          variant="error"
+          message={extractError}
+          onDismiss={() => setExtractError(null)}
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => handleExtract({ dryRun: lastDryRunMode })}
-              className="px-2 py-1 bg-white border border-red-200 rounded text-red-700 hover:bg-red-100 font-medium"
             >
               Retry
-            </button>
-            <button
-              type="button"
-              onClick={() => setExtractError(null)}
-              aria-label="Dismiss extraction error"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
+            </Button>
+          }
+        />
       )}
 
       {/* Extraction preview / ambiguous_source / completion / partial_failure panel */}
       {extractResult && (
-        <div className="p-4 bg-stone-50 border border-stone-200 rounded-lg space-y-3 text-xs">
+        <div className="p-4 bg-[var(--rf-bg-subtle)] border border-[var(--rf-border)] rounded-[var(--rf-radius-card)] space-y-3 text-xs">
           <div className="flex items-center justify-between gap-2">
-            <div className="font-semibold text-stone-800">
+            <div className="font-semibold text-[var(--rf-ink-primary)]">
               {extractResult.status === 'preview' && 'Citation Extraction Preview (No changes saved)'}
               {extractResult.status === 'completed' && 'Citation Extraction Completed'}
               {extractResult.status === 'partial_failure' && 'Citation Extraction Partially Completed'}
               {extractResult.status === 'no_references' && 'No Outgoing References Found'}
               {extractResult.status === 'ambiguous_source' && 'Select Matching Source Work'}
               {extractResult.providerUsed && (
-                <span className="ml-2 font-mono font-normal text-stone-500">
+                <span className="ml-2 font-mono font-normal text-[var(--rf-text-muted)]">
                   [{extractResult.providerUsed}]
                 </span>
               )}
@@ -435,7 +411,7 @@ export default function PaperCitationsSection({ paper }) {
             <button
               type="button"
               onClick={() => setExtractResult(null)}
-              className="text-stone-400 hover:text-stone-700"
+              className="text-[var(--rf-text-muted)] hover:text-[var(--rf-ink-primary)] p-0.5 rounded-[var(--rf-radius-control)] focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)]"
               aria-label="Close extraction summary"
             >
               <X className="h-4 w-4" />
@@ -444,30 +420,31 @@ export default function PaperCitationsSection({ paper }) {
 
           {extractResult.status === 'ambiguous_source' && (
             <div className="space-y-2">
-              <p className="text-stone-600">
+              <p className="text-[var(--rf-text-secondary)]">
                 This paper has no DOI or OpenAlex URL. Select the matching work to extract its references:
               </p>
-              <div className="space-y-1.5">
+              <div className="divide-y divide-[var(--rf-border)] bg-[var(--rf-bg-surface)] border border-[var(--rf-border)] rounded-[var(--rf-radius-control)]">
                 {(extractResult.candidates || []).map((c) => (
                   <div
                     key={c.openAlexId}
-                    className="p-2.5 bg-white border border-stone-200 rounded flex items-center justify-between gap-3"
+                    className="p-3 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <div className="font-medium text-stone-900 truncate">{c.title}</div>
-                      <div className="text-stone-500">
+                      <div className="font-medium text-[var(--rf-ink-primary)] truncate">{c.title}</div>
+                      <div className="text-[var(--rf-text-muted)] font-mono text-[11px] tabular-nums">
                         {(c.authors || []).slice(0, 2).join(', ')}
-                        {c.year ? ` (${c.year})` : ''} · <span className="font-mono">{c.openAlexId}</span>
+                        {c.year ? ` (${c.year})` : ''} · {c.openAlexId}
                       </div>
                     </div>
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
+                      size="sm"
                       onClick={() => handleExtract({ dryRun: lastDryRunMode, openAlexId: c.openAlexId })}
                       disabled={extracting}
-                      className="shrink-0 px-2.5 py-1 bg-stone-900 text-stone-100 rounded hover:bg-stone-800 font-medium"
+                      className="shrink-0"
                     >
                       Select &amp; Extract
-                    </button>
+                    </Button>
                   </div>
                 ))}
               </div>
@@ -477,76 +454,87 @@ export default function PaperCitationsSection({ paper }) {
           {extractResult.status !== 'ambiguous_source' && (
             <>
               {extractResult.truncated && (
-                <div className="p-2 bg-amber-50 text-amber-800 border border-amber-200 rounded">
-                  Upstream listed {extractResult.totalReferencesAvailable} references; capped at the first{' '}
-                  {extractResult.maxReferencesLimit || 100}.
-                </div>
+                <StatusBanner
+                  variant="warning"
+                  message={`Upstream listed ${extractResult.totalReferencesAvailable} references; capped at the first ${extractResult.maxReferencesLimit || 100}.`}
+                />
               )}
 
-              <div className="flex flex-wrap gap-3 text-stone-700">
-                <span>Processed: <strong>{extractResult.processedCount}</strong></span>
+              <div className="flex flex-wrap gap-3 text-[var(--rf-text-secondary)] font-mono text-[11px] tabular-nums">
+                <span>
+                  Processed: <strong className="text-[var(--rf-ink-primary)]">{extractResult.processedCount}</strong>
+                </span>
                 <span>
                   {extractResult.status === 'preview' ? 'New Internal:' : 'Created Internal:'}{' '}
-                  <strong>{extractResult.createdInternalCount}</strong>
+                  <strong className="text-[var(--rf-ink-primary)]">{extractResult.createdInternalCount}</strong>
                 </span>
                 <span>
                   {extractResult.status === 'preview' ? 'New External:' : 'Created External:'}{' '}
-                  <strong>{extractResult.createdExternalCount}</strong>
+                  <strong className="text-[var(--rf-ink-primary)]">{extractResult.createdExternalCount}</strong>
                 </span>
-                <span>Already Exists: <strong>{extractResult.alreadyExistsCount}</strong></span>
+                <span>
+                  Already Exists: <strong className="text-[var(--rf-ink-primary)]">{extractResult.alreadyExistsCount}</strong>
+                </span>
                 {extractResult.skippedIncompleteCount > 0 && (
-                  <span>Skipped Incomplete: <strong>{extractResult.skippedIncompleteCount}</strong></span>
+                  <span>
+                    Skipped Incomplete:{' '}
+                    <strong className="text-[var(--rf-ink-primary)]">{extractResult.skippedIncompleteCount}</strong>
+                  </span>
                 )}
                 {extractResult.ambiguousCount > 0 && (
-                  <span className="text-amber-800">
+                  <span className="text-[var(--rf-amber-text)]">
                     Ambiguous (kept external): <strong>{extractResult.ambiguousCount}</strong>
                   </span>
                 )}
                 {extractResult.failedCount > 0 && (
-                  <span className="text-red-700">
+                  <span className="text-[var(--rf-danger)]">
                     Failed: <strong>{extractResult.failedCount}</strong>
                   </span>
                 )}
               </div>
 
               {extractResult.partialFailure && (
-                <div className="p-2.5 bg-red-50 text-red-800 border border-red-200 rounded space-y-1">
-                  <div className="font-medium">
-                    Some references failed to save ({extractResult.failedCount}). Previously saved citations were kept; you can safely retry.
+                <StatusBanner
+                  variant="error"
+                  title={`Some references failed to save (${extractResult.failedCount}). Previously saved citations were kept; you can safely retry.`}
+                  action={
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => handleExtract({ dryRun: false })}
+                      disabled={extracting}
+                    >
+                      Retry Extraction
+                    </Button>
+                  }
+                >
+                  <div className="space-y-1 pt-1">
+                    {(extractResult.failedReferences || []).slice(0, 5).map((f, idx) => (
+                      <div key={idx} className="text-[11px] font-mono">
+                        [{f.errorCode}] {f.title || f.targetKey || `Reference #${f.index + 1}`}: {f.reason}
+                      </div>
+                    ))}
                   </div>
-                  {(extractResult.failedReferences || []).slice(0, 5).map((f, idx) => (
-                    <div key={idx} className="text-[11px] font-mono">
-                      [{f.errorCode}] {f.title || f.targetKey || `Reference #${f.index + 1}`}: {f.reason}
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => handleExtract({ dryRun: false })}
-                    disabled={extracting}
-                    className="mt-1 px-2.5 py-1 bg-red-700 text-white rounded hover:bg-red-800 font-medium"
-                  >
-                    Retry Extraction
-                  </button>
-                </div>
+                </StatusBanner>
               )}
 
               {extractResult.status === 'preview' && (
                 <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="sm"
                     onClick={() => handleExtract({ dryRun: false })}
                     disabled={extracting}
-                    className="px-3 py-1.5 bg-stone-900 text-stone-100 rounded hover:bg-stone-800 font-medium"
                   >
                     Confirm &amp; Save Citations
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => setExtractResult(null)}
-                    className="px-3 py-1.5 bg-white border border-stone-200 text-stone-700 rounded hover:bg-stone-100 font-medium"
                   >
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               )}
             </>
@@ -555,48 +543,48 @@ export default function PaperCitationsSection({ paper }) {
       )}
 
       {/* Filter & Lists */}
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-stone-500">Filter by source:</span>
-        <select
-          aria-label="Filter citations by source"
-          value={sourceFilter}
-          onChange={(e) => {
-            setSourceFilter(e.target.value);
-            setOutgoingPage(1);
-            setIncomingPage(1);
-          }}
-          className="px-2.5 py-1 bg-white border border-stone-200 rounded-md text-xs text-stone-700"
-        >
-          <option value="all">All Sources</option>
-          <option value="user_manual">Manual Only</option>
-          <option value="openalex">OpenAlex Only</option>
-          <option value="crossref">Crossref Only</option>
-        </select>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label htmlFor="citation-source-filter" className="text-xs text-[var(--rf-text-muted)]">
+          Filter by source:
+        </label>
+        <div className="w-44">
+          <Input
+            id="citation-source-filter"
+            as="select"
+            aria-label="Filter citations by source"
+            value={sourceFilter}
+            onChange={(e) => {
+              setSourceFilter(e.target.value);
+              setOutgoingPage(1);
+              setIncomingPage(1);
+            }}
+            className="py-1.5 text-xs"
+          >
+            <option value="all">All Sources</option>
+            <option value="user_manual">Manual Only</option>
+            <option value="openalex">OpenAlex Only</option>
+            <option value="crossref">Crossref Only</option>
+          </Input>
+        </div>
       </div>
 
-      {citationsError && (
-        <div className="p-2.5 bg-red-50 text-red-700 border border-red-200 rounded-md text-xs flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{citationsError}</span>
-        </div>
-      )}
+      {citationsError && <StatusBanner variant="error" message={citationsError} />}
 
       {citationsLoading ? (
-        <div className="py-4 flex items-center gap-2 text-xs text-stone-500">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          <span>Loading citations...</span>
-        </div>
+        <LoadingState compact label="Loading citations..." />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {/* Outgoing Citations */}
           <div className="space-y-2.5">
-            <h4 className="text-xs font-semibold text-stone-700 uppercase tracking-wide">
+            <h4 className="text-[11px] font-mono font-semibold text-[var(--rf-text-secondary)] uppercase tracking-[0.06em]">
               Outgoing Citations (References · {outgoingPagination.total})
             </h4>
             {outgoing.length === 0 ? (
-              <p className="text-xs text-stone-400 italic py-2">No outgoing citations recorded.</p>
+              <div className="p-4 border border-dashed border-[var(--rf-border)] rounded-[var(--rf-radius-card)] text-xs text-[var(--rf-text-muted)] italic">
+                No outgoing citations recorded.
+              </div>
             ) : (
-              <div className="space-y-2">
+              <div className="bg-[var(--rf-bg-surface)] border border-[var(--rf-border)] rounded-[var(--rf-radius-card)] divide-y divide-[var(--rf-border)]">
                 {outgoing.map((c) => (
                   <CitationCard
                     key={c.id}
@@ -609,38 +597,40 @@ export default function PaperCitationsSection({ paper }) {
             )}
             {outgoingPagination.totalPages > 1 && (
               <div className="flex items-center justify-between pt-1 text-xs">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   disabled={outgoingPage <= 1}
                   onClick={() => setOutgoingPage((p) => Math.max(1, p - 1))}
-                  className="px-2 py-1 border border-stone-200 rounded disabled:opacity-40"
                 >
                   Previous
-                </button>
-                <span className="font-mono text-stone-500">
+                </Button>
+                <span className="font-mono text-[var(--rf-text-muted)] tabular-nums">
                   Page {outgoingPagination.page} / {outgoingPagination.totalPages}
                 </span>
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   disabled={outgoingPage >= outgoingPagination.totalPages}
                   onClick={() => setOutgoingPage((p) => p + 1)}
-                  className="px-2 py-1 border border-stone-200 rounded disabled:opacity-40"
                 >
                   Next
-                </button>
+                </Button>
               </div>
             )}
           </div>
 
           {/* Incoming Citations */}
           <div className="space-y-2.5">
-            <h4 className="text-xs font-semibold text-stone-700 uppercase tracking-wide">
+            <h4 className="text-[11px] font-mono font-semibold text-[var(--rf-text-secondary)] uppercase tracking-[0.06em]">
               Incoming Citations (Cited By · {incomingPagination.total})
             </h4>
             {incoming.length === 0 ? (
-              <p className="text-xs text-stone-400 italic py-2">No incoming citations from your library.</p>
+              <div className="p-4 border border-dashed border-[var(--rf-border)] rounded-[var(--rf-radius-card)] text-xs text-[var(--rf-text-muted)] italic">
+                No incoming citations from your library.
+              </div>
             ) : (
-              <div className="space-y-2">
+              <div className="bg-[var(--rf-bg-surface)] border border-[var(--rf-border)] rounded-[var(--rf-radius-card)] divide-y divide-[var(--rf-border)]">
                 {incoming.map((c) => (
                   <CitationCard
                     key={c.id}
@@ -653,25 +643,25 @@ export default function PaperCitationsSection({ paper }) {
             )}
             {incomingPagination.totalPages > 1 && (
               <div className="flex items-center justify-between pt-1 text-xs">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   disabled={incomingPage <= 1}
                   onClick={() => setIncomingPage((p) => Math.max(1, p - 1))}
-                  className="px-2 py-1 border border-stone-200 rounded disabled:opacity-40"
                 >
                   Previous
-                </button>
-                <span className="font-mono text-stone-500">
+                </Button>
+                <span className="font-mono text-[var(--rf-text-muted)] tabular-nums">
                   Page {incomingPagination.page} / {incomingPagination.totalPages}
                 </span>
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   disabled={incomingPage >= incomingPagination.totalPages}
                   onClick={() => setIncomingPage((p) => p + 1)}
-                  className="px-2 py-1 border border-stone-200 rounded disabled:opacity-40"
                 >
                   Next
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -679,192 +669,131 @@ export default function PaperCitationsSection({ paper }) {
       )}
 
       {/* Manual Add Citation Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 backdrop-blur-xs p-4">
-          <form
-            onSubmit={handleAddCitationSubmit}
-            className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl border border-stone-200 space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-serif text-lg font-semibold text-stone-900">Add Outgoing Citation</h3>
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                className="text-stone-400 hover:text-stone-600"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <Modal
+        open={showAddModal}
+        onClose={() => !addSubmitting && setShowAddModal(false)}
+        title="Add Outgoing Citation"
+        size="md"
+        disableClose={addSubmitting}
+      >
+        <form onSubmit={handleAddCitationSubmit} className="space-y-4">
+          <div className="flex gap-2 border-b border-[var(--rf-border)] pb-3 text-xs">
+            <Button
+              variant={addMode === 'internal' ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={() => {
+                setAddMode('internal');
+                setAddError(null);
+              }}
+            >
+              Library Paper
+            </Button>
+            <Button
+              variant={addMode === 'external' ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={() => {
+                setAddMode('external');
+                setAddError(null);
+              }}
+            >
+              External Reference
+            </Button>
+          </div>
 
-            <div className="flex gap-2 border-b border-stone-100 pb-2 text-xs">
-              <button
-                type="button"
-                onClick={() => {
-                  setAddMode('internal');
-                  setAddError(null);
-                }}
-                className={`px-3 py-1.5 rounded-md font-medium ${
-                  addMode === 'internal'
-                    ? 'bg-stone-900 text-stone-100'
-                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                }`}
-              >
-                Library Paper
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAddMode('external');
-                  setAddError(null);
-                }}
-                className={`px-3 py-1.5 rounded-md font-medium ${
-                  addMode === 'external'
-                    ? 'bg-stone-900 text-stone-100'
-                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                }`}
-              >
-                External Reference
-              </button>
-            </div>
-
-            {addMode === 'internal' ? (
-              <div className="space-y-1.5">
-                <label htmlFor="target-paper-select" className="block text-xs font-medium text-stone-700">
-                  Target Paper in Library
-                </label>
-                {libraryLoading ? (
-                  <div className="text-xs text-stone-500 py-2 flex items-center gap-2">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>Loading library papers...</span>
-                  </div>
-                ) : (
-                  <select
-                    id="target-paper-select"
-                    value={selectedTargetId}
-                    onChange={(e) => setSelectedTargetId(e.target.value)}
-                    className="w-full px-3 py-2 border border-stone-200 rounded-md text-xs bg-white"
-                  >
-                    <option value="">-- Select a paper --</option>
-                    {libraryOptions.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.title} {p.year ? `(${p.year})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
+          {addMode === 'internal' ? (
+            libraryLoading ? (
+              <LoadingState compact label="Loading library papers..." />
             ) : (
-              <div className="space-y-2.5 text-xs">
-                <div>
-                  <label htmlFor="ext-doi" className="block font-medium text-stone-700 mb-1">
-                    DOI (optional)
-                  </label>
-                  <input
-                    id="ext-doi"
+              <FormField id="target-paper-select" label="Target Paper in Library">
+                <Input
+                  as="select"
+                  value={selectedTargetId}
+                  onChange={(e) => setSelectedTargetId(e.target.value)}
+                >
+                  <option value="">-- Select a paper --</option>
+                  {libraryOptions.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title} {p.year ? `(${p.year})` : ''}
+                    </option>
+                  ))}
+                </Input>
+              </FormField>
+            )
+          ) : (
+            <div className="space-y-3">
+              <FormField id="ext-doi" label="DOI (optional)">
+                <Input
+                  type="text"
+                  mono
+                  value={extDoi}
+                  onChange={(e) => setExtDoi(e.target.value)}
+                  placeholder="10.1038/nature14539"
+                />
+              </FormField>
+              <FormField id="ext-oa" label="OpenAlex ID (optional)">
+                <Input
+                  type="text"
+                  mono
+                  value={extOpenAlexId}
+                  onChange={(e) => setExtOpenAlexId(e.target.value)}
+                  placeholder="W2741809807"
+                />
+              </FormField>
+              <FormField id="ext-title" label="Title">
+                <Input
+                  type="text"
+                  value={extTitle}
+                  onChange={(e) => setExtTitle(e.target.value)}
+                  placeholder="Deep learning"
+                />
+              </FormField>
+              <div className="grid grid-cols-2 gap-3">
+                <FormField id="ext-authors" label="Authors (comma-separated)">
+                  <Input
                     type="text"
-                    value={extDoi}
-                    onChange={(e) => setExtDoi(e.target.value)}
-                    placeholder="10.1038/nature14539"
-                    className="w-full px-3 py-1.5 border border-stone-200 rounded-md"
+                    value={extAuthors}
+                    onChange={(e) => setExtAuthors(e.target.value)}
+                    placeholder="Yann LeCun, Yoshua Bengio"
                   />
-                </div>
-                <div>
-                  <label htmlFor="ext-oa" className="block font-medium text-stone-700 mb-1">
-                    OpenAlex ID (optional)
-                  </label>
-                  <input
-                    id="ext-oa"
-                    type="text"
-                    value={extOpenAlexId}
-                    onChange={(e) => setExtOpenAlexId(e.target.value)}
-                    placeholder="W2741809807"
-                    className="w-full px-3 py-1.5 border border-stone-200 rounded-md"
+                </FormField>
+                <FormField id="ext-year" label="Year">
+                  <Input
+                    type="number"
+                    mono
+                    value={extYear}
+                    onChange={(e) => setExtYear(e.target.value)}
+                    placeholder="2015"
                   />
-                </div>
-                <div>
-                  <label htmlFor="ext-title" className="block font-medium text-stone-700 mb-1">
-                    Title
-                  </label>
-                  <input
-                    id="ext-title"
-                    type="text"
-                    value={extTitle}
-                    onChange={(e) => setExtTitle(e.target.value)}
-                    placeholder="Deep learning"
-                    className="w-full px-3 py-1.5 border border-stone-200 rounded-md"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label htmlFor="ext-authors" className="block font-medium text-stone-700 mb-1">
-                      Authors (comma-separated)
-                    </label>
-                    <input
-                      id="ext-authors"
-                      type="text"
-                      value={extAuthors}
-                      onChange={(e) => setExtAuthors(e.target.value)}
-                      placeholder="Yann LeCun, Yoshua Bengio"
-                      className="w-full px-3 py-1.5 border border-stone-200 rounded-md"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="ext-year" className="block font-medium text-stone-700 mb-1">
-                      Year
-                    </label>
-                    <input
-                      id="ext-year"
-                      type="number"
-                      value={extYear}
-                      onChange={(e) => setExtYear(e.target.value)}
-                      placeholder="2015"
-                      className="w-full px-3 py-1.5 border border-stone-200 rounded-md"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label htmlFor="ext-venue" className="block font-medium text-stone-700 mb-1">
-                    Venue (optional)
-                  </label>
-                  <input
-                    id="ext-venue"
-                    type="text"
-                    value={extVenue}
-                    onChange={(e) => setExtVenue(e.target.value)}
-                    placeholder="Nature"
-                    className="w-full px-3 py-1.5 border border-stone-200 rounded-md"
-                  />
-                </div>
+                </FormField>
               </div>
-            )}
-
-            {addError && (
-              <div className="p-2.5 bg-red-50 text-red-700 border border-red-200 rounded-md text-xs flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>{addError}</span>
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2 pt-3 border-t border-stone-100">
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                disabled={addSubmitting}
-                className="px-3 py-1.5 border border-stone-200 rounded-md text-xs font-medium text-stone-700 hover:bg-stone-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={addSubmitting}
-                className="px-3 py-1.5 bg-stone-900 text-stone-100 rounded-md text-xs font-medium hover:bg-stone-800 disabled:opacity-50"
-              >
-                {addSubmitting ? 'Saving...' : 'Save Citation'}
-              </button>
+              <FormField id="ext-venue" label="Venue (optional)">
+                <Input
+                  type="text"
+                  value={extVenue}
+                  onChange={(e) => setExtVenue(e.target.value)}
+                  placeholder="Nature"
+                />
+              </FormField>
             </div>
-          </form>
-        </div>
-      )}
+          )}
+
+          {addError && <StatusBanner variant="error" message={addError} />}
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-[var(--rf-border)]">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowAddModal(false)}
+              disabled={addSubmitting}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="sm" loading={addSubmitting}>
+              <span>{addSubmitting ? 'Saving...' : 'Save Citation'}</span>
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </section>
   );
 }

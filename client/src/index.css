@@ -1,16 +1,109 @@
 @import "tailwindcss";
 
+:root {
+  /* Archival Folio & Editorial Workbench Palette */
+  --rf-bg-canvas: #FAF9F6;
+  --rf-bg-rail: #F3F1EC;
+  --rf-bg-surface: #FFFFFF;
+  --rf-bg-subtle: #F6F5F1;
+
+  --rf-border: #E5E2DC;
+  --rf-border-strong: #CFCAC0;
+
+  --rf-ink-primary: #14171A;
+  --rf-ink-hover: #262C33;
+  --rf-text-secondary: #4B5563;
+  --rf-text-muted: #5C636E;
+
+  --rf-accent: #1D4ED8;
+  --rf-accent-deep: #1E40AF;
+  --rf-accent-soft: #EFF6FF;
+
+  --rf-amber: #B45309;
+  --rf-amber-text: #92400E;
+  --rf-amber-soft: #FEF3C7;
+  --rf-amber-border: #FDE68A;
+
+  --rf-success: #15803D;
+  --rf-success-soft: #ECFDF5;
+  --rf-success-border: #BBF7D0;
+
+  --rf-danger: #B91C1C;
+  --rf-danger-soft: #FEF2F2;
+  --rf-danger-border: #FECACA;
+
+  /* Typography */
+  --rf-font-sans: 'DM Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --rf-font-serif: 'Newsreader', Georgia, Cambria, 'Times New Roman', Times, serif;
+  --rf-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+
+  /* Spacing & Radii */
+  --rf-space-1: 4px;
+  --rf-space-2: 8px;
+  --rf-space-3: 12px;
+  --rf-space-4: 16px;
+  --rf-space-6: 24px;
+  --rf-space-8: 32px;
+
+  --rf-radius-control: 6px;
+  --rf-radius-card: 10px;
+  --rf-radius-modal: 12px;
+
+  /* Shadows & Focus */
+  --rf-shadow-card: 0 1px 2px rgba(20, 23, 26, 0.04);
+  --rf-shadow-card-hover: 0 3px 10px rgba(20, 23, 26, 0.07);
+  --rf-shadow-modal: 0 12px 32px rgba(20, 23, 26, 0.12);
+  --rf-focus-ring: 0 0 0 2px var(--rf-bg-surface), 0 0 0 4px var(--rf-accent);
+}
+
+@theme {
+  --font-sans: var(--rf-font-sans);
+  --font-serif: var(--rf-font-serif);
+  --font-mono: var(--rf-font-mono);
+}
+
 @layer base {
-  body {
-    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  html {
+    background-color: var(--rf-bg-canvas);
+    color: var(--rf-ink-primary);
+    scrollbar-color: var(--rf-border-strong) transparent;
+    scrollbar-width: thin;
   }
-  
+
+  body {
+    font-family: var(--rf-font-sans);
+    background-color: var(--rf-bg-canvas);
+    color: var(--rf-ink-primary);
+    caret-color: var(--rf-accent);
+  }
+
+  ::selection {
+    background-color: #DBEAFE;
+    color: var(--rf-ink-primary);
+  }
+
   .font-serif {
-    font-family: 'Newsreader', Georgia, Cambria, 'Times New Roman', Times, serif;
+    font-family: var(--rf-font-serif);
   }
 
   .font-mono {
-    font-family: 'JetBrains Mono', Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+    font-family: var(--rf-font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--rf-accent);
+    outline-offset: 2px;
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-ping,
+  .animate-pulse {
+    animation: none;
+  }
+}

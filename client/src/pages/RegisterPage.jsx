@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Eye, EyeOff, Loader2, AlertCircle, ArrowRight } from 'lucide-react';
+import { Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { Button, FormField, Input, StatusBanner } from '../components/ui/index.js';
 
 /**
  * Editorial academic registration page.
@@ -27,7 +28,6 @@ export default function RegisterPage() {
     clearError();
   }, [clearError]);
 
-  // Validate form fields on the client
   const validateForm = () => {
     const errors = {};
     const trimmedName = displayName.trim();
@@ -76,7 +76,6 @@ export default function RegisterPage() {
         password,
       });
 
-      // Navigate to dashboard upon successful account creation
       navigate('/', { replace: true });
     } catch (err) {
       setServerError(err.message || 'Registration failed. Please review your details.');
@@ -86,48 +85,32 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#fbfbf9] text-stone-800 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[var(--rf-bg-canvas)] text-[var(--rf-ink-primary)] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         {/* Brand Masthead */}
         <div className="flex flex-col items-center text-center">
-          <div className="h-10 w-10 rounded-lg bg-stone-900 text-stone-100 flex items-center justify-center font-serif text-xl font-semibold shadow-xs mb-3">
+          <div className="h-10 w-10 rounded-[var(--rf-radius-card)] bg-[var(--rf-ink-primary)] text-[var(--rf-bg-surface)] flex items-center justify-center font-serif text-xl font-semibold shadow-[var(--rf-shadow-card)] mb-4">
             RF
           </div>
-          <span className="text-[10px] uppercase font-mono tracking-widest text-stone-500 font-semibold mb-1">
-            ResearchForge Platform
-          </span>
-          <h1 className="font-serif text-2xl sm:text-3xl font-semibold tracking-tight text-stone-900">
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--rf-ink-primary)]">
             Create researcher account
           </h1>
-          <p className="text-xs text-stone-500 mt-1.5 max-w-xs">
+          <p className="text-sm text-[var(--rf-text-secondary)] mt-2 max-w-xs leading-relaxed">
             Begin organizing literature, managing citations, and exploring scholarly knowledge.
           </p>
         </div>
 
-        {/* Card Container */}
-        <div className="mt-8 bg-white py-8 px-6 sm:px-8 rounded-xl border border-stone-200/90 shadow-xs space-y-6">
-          {/* Server Error Alert */}
-          {serverError && (
-            <div
-              className="p-3 bg-red-50 text-red-800 rounded-md text-xs flex items-start gap-2.5 border border-red-200"
-              role="alert"
-            >
-              <AlertCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
-              <span className="leading-relaxed">{serverError}</span>
-            </div>
-          )}
+        {/* Form Sheet */}
+        <div className="mt-8 bg-[var(--rf-bg-surface)] py-8 px-6 sm:px-8 rounded-[var(--rf-radius-card)] border border-[var(--rf-border)] shadow-[var(--rf-shadow-card)] space-y-6">
+          {serverError && <StatusBanner variant="error" message={serverError} />}
 
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            {/* Display Name Field */}
-            <div>
-              <label
-                htmlFor="displayName"
-                className="block text-xs font-mono uppercase text-stone-500 font-semibold mb-1.5"
-              >
-                Full Name / Display Name
-              </label>
-              <input
-                id="displayName"
+            <FormField
+              id="displayName"
+              label="Full name / display name"
+              error={fieldErrors.displayName}
+            >
+              <Input
                 name="displayName"
                 type="text"
                 autoComplete="name"
@@ -142,27 +125,15 @@ export default function RegisterPage() {
                   clearError();
                 }}
                 placeholder="Dr. Jane Doe"
-                className={`w-full px-3.5 py-2 text-sm bg-stone-50 border rounded-md font-sans text-stone-800 placeholder:text-stone-400 focus:outline-none focus:ring-1 transition-colors ${
-                  fieldErrors.displayName
-                    ? 'border-red-300 focus:ring-red-400 focus:bg-white'
-                    : 'border-stone-200 focus:ring-stone-400 focus:bg-white'
-                }`}
               />
-              {fieldErrors.displayName && (
-                <p className="mt-1 text-xs text-red-600 font-sans">{fieldErrors.displayName}</p>
-              )}
-            </div>
+            </FormField>
 
-            {/* Email Field */}
-            <div>
-              <label
-                htmlFor="email"
-                className="block text-xs font-mono uppercase text-stone-500 font-semibold mb-1.5"
-              >
-                Institutional or Personal Email
-              </label>
-              <input
-                id="email"
+            <FormField
+              id="email"
+              label="Institutional or personal email"
+              error={fieldErrors.email}
+            >
+              <Input
                 name="email"
                 type="email"
                 autoComplete="email"
@@ -177,159 +148,125 @@ export default function RegisterPage() {
                   clearError();
                 }}
                 placeholder="jane.doe@university.edu"
-                className={`w-full px-3.5 py-2 text-sm bg-stone-50 border rounded-md font-sans text-stone-800 placeholder:text-stone-400 focus:outline-none focus:ring-1 transition-colors ${
-                  fieldErrors.email
-                    ? 'border-red-300 focus:ring-red-400 focus:bg-white'
-                    : 'border-stone-200 focus:ring-stone-400 focus:bg-white'
-                }`}
               />
-              {fieldErrors.email && (
-                <p className="mt-1 text-xs text-red-600 font-sans">{fieldErrors.email}</p>
-              )}
-            </div>
+            </FormField>
 
-            {/* Password Field */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label
-                  htmlFor="password"
-                  className="block text-xs font-mono uppercase text-stone-500 font-semibold"
-                >
-                  Password (min 8 chars)
-                </label>
-              </div>
-              <div className="relative">
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  disabled={isSubmitting}
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (fieldErrors.password) {
-                      setFieldErrors((prev) => ({ ...prev, password: null }));
-                    }
-                    if (serverError) setServerError('');
-                    clearError();
-                  }}
-                  placeholder="••••••••"
-                  className={`w-full pl-3.5 pr-10 py-2 text-sm bg-stone-50 border rounded-md font-sans text-stone-800 placeholder:text-stone-400 focus:outline-none focus:ring-1 transition-colors ${
-                    fieldErrors.password
-                      ? 'border-red-300 focus:ring-red-400 focus:bg-white'
-                      : 'border-stone-200 focus:ring-stone-400 focus:bg-white'
-                  }`}
-                />
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-stone-400 hover:text-stone-600 focus:outline-none cursor-pointer"
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
-              {fieldErrors.password && (
-                <p className="mt-1 text-xs text-red-600 font-sans">{fieldErrors.password}</p>
-              )}
-            </div>
-
-            {/* Confirm Password Field */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label
-                  htmlFor="confirmPassword"
-                  className="block text-xs font-mono uppercase text-stone-500 font-semibold"
-                >
-                  Confirm Password
-                </label>
-              </div>
-              <div className="relative">
-                <input
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  type={showConfirmPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  disabled={isSubmitting}
-                  value={confirmPassword}
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value);
-                    if (fieldErrors.confirmPassword) {
-                      setFieldErrors((prev) => ({ ...prev, confirmPassword: null }));
-                    }
-                    if (serverError) setServerError('');
-                    clearError();
-                  }}
-                  placeholder="••••••••"
-                  className={`w-full pl-3.5 pr-10 py-2 text-sm bg-stone-50 border rounded-md font-sans text-stone-800 placeholder:text-stone-400 focus:outline-none focus:ring-1 transition-colors ${
-                    fieldErrors.confirmPassword
-                      ? 'border-red-300 focus:ring-red-400 focus:bg-white'
-                      : 'border-stone-200 focus:ring-stone-400 focus:bg-white'
-                  }`}
-                />
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => setShowConfirmPassword((prev) => !prev)}
-                  aria-label={showConfirmPassword ? 'Hide confirmation password' : 'Show confirmation password'}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-stone-400 hover:text-stone-600 focus:outline-none cursor-pointer"
-                >
-                  {showConfirmPassword ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
-              {fieldErrors.confirmPassword && (
-                <p className="mt-1 text-xs text-red-600 font-sans">{fieldErrors.confirmPassword}</p>
-              )}
-            </div>
-
-            {/* Submit Button */}
-            <div className="pt-2">
-              <button
-                type="submit"
+            <FormField
+              id="password"
+              label="Password"
+              hint="Minimum 8 characters."
+              error={fieldErrors.password}
+            >
+              <Input
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 disabled={isSubmitting}
-                className="w-full py-2.5 px-4 bg-stone-900 hover:bg-stone-800 text-stone-50 text-xs font-medium rounded-md disabled:opacity-60 transition-colors inline-flex items-center justify-center gap-2 shadow-xs cursor-pointer disabled:cursor-not-allowed"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (fieldErrors.password) {
+                    setFieldErrors((prev) => ({ ...prev, password: null }));
+                  }
+                  if (serverError) setServerError('');
+                  clearError();
+                }}
+                placeholder="••••••••"
+                endAdornment={
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    className="absolute inset-y-0 right-0 px-2.5 flex items-center text-[var(--rf-text-muted)] hover:text-[var(--rf-ink-primary)] rounded-r-[var(--rf-radius-control)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--rf-accent)]"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                }
+              />
+            </FormField>
+
+            <FormField
+              id="confirmPassword"
+              label="Confirm password"
+              error={fieldErrors.confirmPassword}
+            >
+              <Input
+                name="confirmPassword"
+                type={showConfirmPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                disabled={isSubmitting}
+                value={confirmPassword}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value);
+                  if (fieldErrors.confirmPassword) {
+                    setFieldErrors((prev) => ({ ...prev, confirmPassword: null }));
+                  }
+                  if (serverError) setServerError('');
+                  clearError();
+                }}
+                placeholder="••••••••"
+                endAdornment={
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    aria-label={
+                      showConfirmPassword
+                        ? 'Hide confirmation password'
+                        : 'Show confirmation password'
+                    }
+                    aria-pressed={showConfirmPassword}
+                    className="absolute inset-y-0 right-0 px-2.5 flex items-center text-[var(--rf-text-muted)] hover:text-[var(--rf-ink-primary)] rounded-r-[var(--rf-radius-control)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--rf-accent)]"
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                }
+              />
+            </FormField>
+
+            <div className="pt-2">
+              <Button
+                type="submit"
+                size="lg"
+                loading={isSubmitting}
+                className="w-full text-xs"
               >
                 {isSubmitting ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>Creating account...</span>
-                  </>
+                  <span>Creating account...</span>
                 ) : (
                   <>
                     <span>Create Account</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </>
                 )}
-              </button>
+              </Button>
             </div>
           </form>
 
-          {/* Login Navigation Link */}
-          <div className="pt-4 border-t border-stone-100 text-center text-xs text-stone-500">
+          <div className="pt-4 border-t border-[var(--rf-border)] text-center text-xs text-[var(--rf-text-secondary)]">
             Already have an account?{' '}
             <Link
               to="/login"
               state={location.state}
-              className="font-medium text-stone-900 underline underline-offset-2 hover:text-stone-700 transition-colors"
+              className="font-medium text-[var(--rf-accent)] hover:text-[var(--rf-accent-deep)] underline underline-offset-2 transition-colors rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rf-accent)]"
             >
               Sign in
             </Link>
           </div>
         </div>
 
-        {/* Academic Note Footer */}
-        <p className="mt-6 text-center text-[11px] font-mono text-stone-400">
-          ResearchForge Scholarly Discovery Platform • PBL Demo
+        <p className="mt-6 text-center text-xs text-[var(--rf-text-muted)]">
+          ResearchForge Scholarly Discovery Platform
         </p>
       </div>
     </div>

@@ -1,20 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  AlertCircle,
-  AlertTriangle,
-  ArrowLeft,
-  Info,
   Loader2,
   Share2,
 } from 'lucide-react';
 import { useLibrary } from '../context/LibraryContext.jsx';
 import { graphApi } from '../services/graphApi.js';
-import { transformGraphResponse } from '../utils/graphTransformers.js';
+import { NODE_TYPES, transformGraphResponse } from '../utils/graphTransformers.js';
 import KnowledgeGraphCanvas from '../components/graph/KnowledgeGraphCanvas.jsx';
 import GraphControls from '../components/graph/GraphControls.jsx';
 import GraphDetailsPanel from '../components/graph/GraphDetailsPanel.jsx';
 import GraphLegend from '../components/graph/GraphLegend.jsx';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Input,
+  PageHeader,
+  StatusBanner,
+} from '../components/ui/index.js';
 
 export const DEFAULT_GRAPH_FILTERS = Object.freeze({
   relations: ['cites', 'topic', 'semantic'],
@@ -232,42 +236,32 @@ export default function KnowledgeGraphPage() {
   if (!activePaperId && !papersLoading) {
     return (
       <div className="space-y-6">
-        <div className="flex items-center gap-3 border-b border-stone-200 pb-4">
-          <div className="h-9 w-9 rounded-lg bg-stone-900 text-stone-100 flex items-center justify-center">
-            <Share2 className="h-4 w-4" />
-          </div>
-          <div>
-            <h1 className="font-serif text-2xl font-semibold text-stone-900">
-              Knowledge Graph
-            </h1>
-            <p className="text-xs text-stone-500">
-              Explore citations, shared topics, and semantic similarity across your library.
-            </p>
-          </div>
-        </div>
+        <PageHeader
+          title="Knowledge Graph"
+          description="Explore citations, shared topics, and semantic similarity across your library."
+        />
 
-        <div className="rounded-xl border border-stone-200 bg-white p-10 text-center space-y-4">
-          <h2 className="font-serif text-lg font-semibold text-stone-900">
-            No papers in your library yet
-          </h2>
-          <p className="text-sm text-stone-600 max-w-md mx-auto">
-            Import a paper by DOI or add one manually to begin exploring its citation, topic, and semantic neighborhood.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <Link
-              to="/import"
-              className="inline-flex items-center gap-2 rounded-md bg-stone-900 px-4 py-2 text-xs font-medium text-stone-100 hover:bg-stone-800 transition-colors"
-            >
-              Import Paper
-            </Link>
-            <Link
-              to="/library"
-              className="inline-flex items-center gap-2 rounded-md border border-stone-200 bg-white px-4 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 transition-colors"
-            >
-              View Library
-            </Link>
-          </div>
-        </div>
+        <EmptyState
+          icon={Share2}
+          title="No papers in your library yet"
+          description="Import a paper by DOI or add one manually to begin exploring its citation, topic, and semantic neighborhood."
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Link
+                to="/import"
+                className="inline-flex items-center justify-center gap-1.5 rounded-[var(--rf-radius-control)] bg-[var(--rf-ink-primary)] hover:bg-[var(--rf-ink-hover)] px-4 py-2 text-xs font-medium text-white transition-colors focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)]"
+              >
+                Import Paper
+              </Link>
+              <Link
+                to="/library"
+                className="inline-flex items-center justify-center gap-1.5 rounded-[var(--rf-radius-control)] border border-[var(--rf-border)] bg-[var(--rf-bg-surface)] hover:bg-[var(--rf-bg-subtle)] px-4 py-2 text-xs font-medium text-[var(--rf-ink-primary)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)]"
+              >
+                View Library
+              </Link>
+            </div>
+          }
+        />
       </div>
     );
   }
@@ -275,127 +269,107 @@ export default function KnowledgeGraphPage() {
   return (
     <div className="space-y-5">
       {/* Header Bar */}
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-200 pb-4">
-        <div className="space-y-1 min-w-0 flex-1">
-          <div className="flex items-center gap-2 text-xs text-stone-500">
-            {activePaperId && (
-              <Link
-                to={`/library/${activePaperId}`}
-                className="inline-flex items-center gap-1 hover:text-stone-900 transition-colors"
+      <PageHeader
+        backLink={
+          activePaperId
+            ? { to: `/library/${activePaperId}`, label: 'Back to Paper Dossier' }
+            : undefined
+        }
+        title={centerTitle}
+        actions={
+          papers.length > 0 ? (
+            <div className="w-full sm:w-72">
+              <label
+                htmlFor="graph-center-paper-select"
+                className="block text-[10px] font-mono uppercase tracking-[0.06em] text-[var(--rf-text-muted)] font-semibold mb-1"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Back to Paper Dossier</span>
-              </Link>
-            )}
-          </div>
-          <h1 className="font-serif text-2xl font-semibold text-stone-900 truncate">
-            {centerTitle}
-          </h1>
-          <div className="flex flex-wrap items-center gap-3 text-xs text-stone-500">
-            <span>
-              <strong className="font-mono text-stone-800">{transformed.stats.totalNodes}</strong>{' '}
-              nodes
-            </span>
-            <span>·</span>
-            <span>
-              <strong className="font-mono text-stone-800">{transformed.stats.totalEdges}</strong>{' '}
-              edges
-            </span>
-            {transformed.meta?.truncated && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 border border-amber-200">
-                <AlertTriangle className="h-3 w-3" />
-                Truncated view
-              </span>
-            )}
-          </div>
+                Center Paper
+              </label>
+              <Input
+                as="select"
+                id="graph-center-paper-select"
+                value={activePaperId || ''}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    navigate(`/graph/${e.target.value}`);
+                  }
+                }}
+                className="py-1.5 text-xs"
+              >
+                {!papers.some((p) => (p.id || p._id) === activePaperId) && activePaperId && (
+                  <option value={activePaperId}>{centerTitle}</option>
+                )}
+                {papers.map((paper) => {
+                  const pid = paper.id || paper._id;
+                  return (
+                    <option key={pid} value={pid}>
+                      {paper.title || 'Untitled Paper'}
+                    </option>
+                  );
+                })}
+              </Input>
+            </div>
+          ) : null
+        }
+      >
+        <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--rf-text-secondary)]">
+          <span>
+            <strong className="font-mono text-[var(--rf-ink-primary)] tabular-nums">
+              {transformed.stats.totalNodes}
+            </strong>{' '}
+            nodes
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            <strong className="font-mono text-[var(--rf-ink-primary)] tabular-nums">
+              {transformed.stats.totalEdges}
+            </strong>{' '}
+            edges
+          </span>
+          {transformed.meta?.truncated && (
+            <Badge variant="amber" pill mono>
+              Truncated view
+            </Badge>
+          )}
         </div>
-
-        {/* Center Paper Quick Switcher */}
-        {papers.length > 0 && (
-          <div className="w-full sm:w-72">
-            <label
-              htmlFor="graph-center-paper-select"
-              className="block text-[10px] font-mono uppercase tracking-wider text-stone-400 mb-1"
-            >
-              Center Paper
-            </label>
-            <select
-              id="graph-center-paper-select"
-              value={activePaperId || ''}
-              onChange={(e) => {
-                if (e.target.value) {
-                  navigate(`/graph/${e.target.value}`);
-                }
-              }}
-              className="w-full rounded-md border border-stone-200 bg-white px-2.5 py-1.5 text-xs text-stone-800 focus:border-stone-400 focus:outline-none"
-            >
-              {!papers.some((p) => (p.id || p._id) === activePaperId) && activePaperId && (
-                <option value={activePaperId}>{centerTitle}</option>
-              )}
-              {papers.map((paper) => {
-                const pid = paper.id || paper._id;
-                return (
-                  <option key={pid} value={pid}>
-                    {paper.title || 'Untitled Paper'}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-        )}
-      </header>
+      </PageHeader>
 
       {/* Contextual Status Banners */}
       {error && (
-        <div
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 flex flex-wrap items-center justify-between gap-3"
-        >
-          <div className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 text-red-600 shrink-0" />
-            <span>{error}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setReloadNonce((n) => n + 1)}
-              className="rounded-md bg-white px-3 py-1 font-medium text-red-700 border border-red-200 hover:bg-red-100 transition-colors"
-            >
-              Retry
-            </button>
-            <Link
-              to="/library"
-              className="rounded-md px-2.5 py-1 font-medium text-red-700 hover:underline"
-            >
-              Return to Library
-            </Link>
-          </div>
-        </div>
+        <StatusBanner
+          variant="error"
+          message={error}
+          action={
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setReloadNonce((n) => n + 1)}
+              >
+                Retry
+              </Button>
+              <Link
+                to="/library"
+                className="rounded-[var(--rf-radius-control)] px-2.5 py-1 text-xs font-medium text-[var(--rf-danger)] hover:underline"
+              >
+                Return to Library
+              </Link>
+            </div>
+          }
+        />
       )}
 
       {!error && semanticNotice && (
-        <div
-          role="status"
-          className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-900 flex items-center gap-2"
-        >
-          <Info className="h-4 w-4 text-amber-700 shrink-0" />
-          <span>{semanticNotice}</span>
-        </div>
+        <StatusBanner variant="warning" message={semanticNotice} />
       )}
 
       {!error && truncationText && (
-        <div
-          role="status"
-          className="rounded-xl border border-stone-200 bg-stone-50 px-4 py-2.5 text-xs text-stone-700 flex items-center gap-2"
-        >
-          <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
-          <span>{truncationText}</span>
-        </div>
+        <StatusBanner variant="info" message={truncationText} />
       )}
 
-      {/* Main Grid: Controls | Canvas + Legend | Inspector */}
+      {/* Main Grid: Canvas first on smaller screens, 3-column workbench on lg+ */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-3">
+        <div className="order-3 lg:order-1 lg:col-span-3">
           <GraphControls
             filters={filters}
             layoutName={layoutName}
@@ -407,34 +381,33 @@ export default function KnowledgeGraphPage() {
           />
         </div>
 
-        <div className="lg:col-span-6 space-y-3">
+        <div className="order-1 lg:order-2 lg:col-span-6 space-y-3 min-w-0">
           <div className="relative">
             {loading && (
               <div
                 role="status"
                 aria-label="Loading knowledge graph"
-                className="absolute inset-0 z-20 flex flex-col items-center justify-center rounded-xl bg-[#fbfbf9]/80 backdrop-blur-[1px]"
+                className="absolute inset-0 z-20 flex flex-col items-center justify-center rounded-[var(--rf-radius-card)] bg-[var(--rf-bg-canvas)]/85 backdrop-blur-[1px]"
               >
-                <Loader2 className="h-6 w-6 animate-spin text-stone-700 mb-2" />
-                <p className="text-xs font-medium text-stone-700">Loading knowledge graph…</p>
+                <Loader2 className="h-6 w-6 animate-spin text-[var(--rf-ink-primary)] mb-2" aria-hidden="true" />
+                <p className="text-xs font-medium text-[var(--rf-ink-primary)]">
+                  Loading knowledge graph…
+                </p>
               </div>
             )}
 
             {!loading && !error && graphResponse && transformed.stats.totalNodes === 0 ? (
-              <div className="h-[460px] rounded-xl border border-stone-200 bg-white flex flex-col items-center justify-center p-8 text-center space-y-3">
-                <p className="text-sm font-medium text-stone-900">
-                  No graph elements to display
-                </p>
-                <p className="text-xs text-stone-500 max-w-sm">
-                  The backend returned an empty graph for the current query.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleResetFilters}
-                  className="rounded-md bg-stone-900 px-3.5 py-1.5 text-xs font-medium text-stone-100 hover:bg-stone-800"
-                >
-                  Reset Filters
-                </button>
+              <div className="min-h-[380px] sm:min-h-[460px] flex items-center justify-center">
+                <EmptyState
+                  className="w-full"
+                  title="No graph elements to display"
+                  description="The backend returned an empty graph for the current query."
+                  action={
+                    <Button variant="primary" size="sm" onClick={handleResetFilters}>
+                      Reset Filters
+                    </Button>
+                  }
+                />
               </div>
             ) : (
               <KnowledgeGraphCanvas
@@ -454,21 +427,61 @@ export default function KnowledgeGraphPage() {
             graphResponse &&
             transformed.stats.totalNodes === 1 &&
             transformed.stats.totalEdges === 0 && (
-              <div
-                role="status"
-                className="rounded-lg border border-stone-200 bg-white px-3.5 py-2.5 text-xs text-stone-600 flex items-center gap-2"
-              >
-                <Info className="h-4 w-4 text-stone-400 shrink-0" />
-                <span>
-                  No connected papers or topics matched these filters yet. Try enabling all relationships, lowering the semantic threshold, or linking citations/topics on the paper dossier.
-                </span>
-              </div>
+              <StatusBanner
+                variant="info"
+                message="No connected papers or topics matched these filters yet. Try enabling all relationships, lowering the semantic threshold, or linking citations/topics on the paper dossier."
+              />
             )}
 
           <GraphLegend />
+
+          {/* Accessible Keyboard Alternative for Inspecting Nodes */}
+          {transformed.nodes.length > 0 && (
+            <details className="rounded-[var(--rf-radius-card)] border border-[var(--rf-border)] bg-[var(--rf-bg-surface)] px-4 py-2.5 text-xs shadow-[var(--rf-shadow-card)]">
+              <summary className="cursor-pointer font-medium text-[var(--rf-text-secondary)] hover:text-[var(--rf-ink-primary)] select-none focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)] rounded-[var(--rf-radius-control)]">
+                Accessible Node Index ({transformed.nodes.length})
+              </summary>
+              <p className="mt-1.5 text-[11px] text-[var(--rf-text-muted)]">
+                Interactive pointer pan and zoom occur on the canvas above. Use this keyboard list to inspect any node in the details panel.
+              </p>
+              <ul className="mt-2 max-h-48 overflow-y-auto divide-y divide-[var(--rf-border)]">
+                {transformed.nodes.map((node) => {
+                  const isSelected = selectedElement?.data?.id === node.data.id;
+                  const typeLabel =
+                    node.data.isCenter
+                      ? 'Center'
+                      : node.data.nodeType === NODE_TYPES.TOPIC
+                        ? 'Topic'
+                        : node.data.nodeType === NODE_TYPES.EXTERNAL_PAPER
+                          ? 'External'
+                          : 'Paper';
+
+                  return (
+                    <li key={node.data.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedElement(node)}
+                        aria-pressed={isSelected}
+                        className={`w-full text-left py-2 px-2 flex items-center justify-between gap-2 rounded-[var(--rf-radius-control)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)] ${
+                          isSelected
+                            ? 'bg-[var(--rf-accent-soft)] text-[var(--rf-accent-deep)] font-medium'
+                            : 'hover:bg-[var(--rf-bg-subtle)] text-[var(--rf-ink-primary)]'
+                        }`}
+                      >
+                        <span className="truncate">{node.data.fullLabel || node.data.label}</span>{' '}
+                        <Badge variant={isSelected ? 'accent' : 'neutral'} mono className="shrink-0">
+                          {typeLabel}
+                        </Badge>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          )}
         </div>
 
-        <div className="lg:col-span-3">
+        <div className="order-2 lg:order-3 lg:col-span-3">
           <GraphDetailsPanel
             selectedElement={selectedElement}
             onExplorePaper={handleExplorePaper}

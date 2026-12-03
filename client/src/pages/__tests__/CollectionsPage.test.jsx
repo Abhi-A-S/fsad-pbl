@@ -103,7 +103,7 @@ describe('CollectionsPage (Dossiers & Management)', () => {
     await waitFor(() => {
       expect(screen.getByText(/loading research collections/i)).toBeInTheDocument();
     });
-    expect(screen.getByText(/retrieving dossiers from mongodb\.\.\./i)).toBeInTheDocument();
+    expect(screen.getByText(/retrieving research dossiers\.\.\./i)).toBeInTheDocument();
 
     resolveCollections({ collections: mockCollections });
   });
@@ -276,5 +276,26 @@ describe('CollectionsPage (Dossiers & Management)', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Transformer Architectures' })).toBeInTheDocument();
     });
+  });
+
+  it('opens create collection modal with accessible dialog semantics and closes on Escape', async () => {
+    const user = userEvent.setup();
+    renderCollections();
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Transformer Architectures' })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /new collection/i }));
+
+    const dialog = screen.getByRole('dialog', { name: /create new research collection/i });
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByLabelText(/collection name/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/description/i)).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(
+      screen.queryByRole('dialog', { name: /create new research collection/i })
+    ).not.toBeInTheDocument();
   });
 });

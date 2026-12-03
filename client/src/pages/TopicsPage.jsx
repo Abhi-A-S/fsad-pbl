@@ -9,13 +9,23 @@ import {
   Loader2,
   AlertCircle,
   Check,
-  X,
   ArrowRightLeft,
   ChevronLeft,
   ChevronRight,
   RefreshCw,
 } from 'lucide-react';
 import { topicApi } from '../services/topicApi.js';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  FormField,
+  Input,
+  LoadingState,
+  Modal,
+  PageHeader,
+  StatusBanner,
+} from '../components/ui/index.js';
 
 const PRESET_COLORS = ['#4F46E5', '#2563EB', '#059669', '#D97706', '#DC2626', '#7C3AED'];
 
@@ -302,12 +312,14 @@ export default function TopicsPage() {
   };
 
   if (activeTopicId) {
+    const associatedCount = selectedTopic?.paperCount ?? detailPagination.total;
+
     return (
       <div className="space-y-6 max-w-4xl">
         <div>
           <Link
             to="/topics"
-            className="inline-flex items-center gap-1.5 text-xs font-mono text-stone-500 hover:text-stone-800 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-mono text-[var(--rf-text-muted)] hover:text-[var(--rf-ink-primary)] transition-colors rounded-[var(--rf-radius-control)] focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)] focus-visible:outline-offset-2"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to Topics</span>
@@ -315,296 +327,145 @@ export default function TopicsPage() {
         </div>
 
         {detailLoading ? (
-          <div className="p-12 text-center bg-white rounded-xl border border-stone-200">
-            <Loader2 className="h-6 w-6 text-stone-400 animate-spin mx-auto mb-2" />
-            <p className="text-xs text-stone-500">Loading topic details...</p>
-          </div>
+          <LoadingState label="Loading topic details..." />
         ) : detailError && !selectedTopic ? (
-          <div className="p-8 text-center bg-white rounded-xl border border-red-200">
-            <AlertCircle className="h-6 w-6 text-red-500 mx-auto mb-2" />
-            <p className="text-sm font-medium text-stone-800">{detailError}</p>
-          </div>
+          <StatusBanner variant="error" message={detailError} />
         ) : selectedTopic ? (
-          <div className="space-y-5">
-            <div className="bg-white p-6 rounded-xl border border-stone-200 shadow-xs space-y-3">
+          <div className="space-y-6">
+            <section className="bg-[var(--rf-bg-surface)] p-6 sm:p-7 rounded-[var(--rf-radius-card)] border border-[var(--rf-border)] shadow-[var(--rf-shadow-card)] space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2.5">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <span
-                      className="h-3.5 w-3.5 rounded-full shrink-0 border border-stone-200"
+                      className="h-3.5 w-3.5 rounded-full shrink-0 border border-[var(--rf-border)]"
                       style={{ backgroundColor: selectedTopic.color || '#4F46E5' }}
+                      aria-hidden="true"
                     />
-                    <h1 className="font-serif text-2xl font-semibold text-stone-900">
+                    <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[var(--rf-ink-primary)] tracking-[-0.02em]">
                       {selectedTopic.name}
                     </h1>
-                    <span className="font-mono text-[11px] px-2 py-0.5 bg-stone-100 text-stone-600 rounded">
+                    <Badge variant="neutral" mono>
                       {selectedTopic.slug}
-                    </span>
+                    </Badge>
                   </div>
                   {selectedTopic.description && (
-                    <p className="text-sm text-stone-600">{selectedTopic.description}</p>
+                    <p className="text-sm text-[var(--rf-text-secondary)] max-w-[65ch] leading-relaxed">
+                      {selectedTopic.description}
+                    </p>
                   )}
-                  <p className="text-xs font-mono text-stone-400">
-                    {selectedTopic.paperCount ?? detailPagination.total} associated publication
-                    {(selectedTopic.paperCount ?? detailPagination.total) === 1 ? '' : 's'}
+                  <p className="text-xs font-mono text-[var(--rf-text-muted)] tabular-nums">
+                    {associatedCount} associated publication{associatedCount === 1 ? '' : 's'}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => openEditModal(selectedTopic)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-stone-200 rounded-md text-xs font-medium text-stone-700 hover:bg-stone-50"
                   >
                     <Edit3 className="h-3.5 w-3.5" />
                     <span>Edit</span>
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
                     onClick={() => {
                       setDeleteError(null);
                       setDeleteTarget(selectedTopic);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-red-200 rounded-md text-xs font-medium text-red-700 hover:bg-red-50"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span>Delete</span>
-                  </button>
+                  </Button>
                 </div>
               </div>
 
-              {detailError && (
-                <div className="p-2.5 bg-red-50 border border-red-200 rounded text-xs text-red-700">
-                  {detailError}
-                </div>
-              )}
-            </div>
+              {detailError && <StatusBanner variant="error" message={detailError} />}
+            </section>
 
-            <div className="space-y-3">
-              <h2 className="text-xs font-mono uppercase tracking-wider text-stone-500 font-semibold">
+            <section className="space-y-3">
+              <h2 className="text-[11px] font-mono uppercase tracking-[0.06em] text-[var(--rf-text-muted)] font-semibold">
                 Associated Publications
               </h2>
               {topicPapers.length === 0 ? (
-                <div className="p-10 text-center bg-white rounded-xl border border-dashed border-stone-300 text-xs text-stone-500">
-                  No papers are linked to this topic yet. Assign topics from any paper detail page.
-                </div>
+                <EmptyState
+                  compact
+                  title="No associated publications"
+                  description="No papers are linked to this topic yet. Assign topics from any paper detail page."
+                />
               ) : (
-                topicPapers.map((paper) => (
-                  <div
-                    key={paper.id}
-                    className="bg-white p-4 rounded-lg border border-stone-200 flex items-center justify-between gap-4"
-                  >
-                    <div className="min-w-0">
-                      <Link
-                        to={`/library/${paper.id}`}
-                        className="font-serif text-base font-medium text-stone-900 hover:text-amber-800 transition-colors block truncate"
-                      >
-                        {paper.title}
-                      </Link>
-                      <p className="text-xs text-stone-500 truncate">
-                        {Array.isArray(paper.authors) ? paper.authors.join(', ') : ''}
-                        {paper.year ? ` (${paper.year})` : ''}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemovePaperFromTopic(paper.id)}
-                      disabled={removingPaperId === paper.id}
-                      className="px-2.5 py-1 border border-stone-200 rounded text-xs text-stone-600 hover:bg-stone-50 disabled:opacity-50 shrink-0"
+                <div className="bg-[var(--rf-bg-surface)] rounded-[var(--rf-radius-card)] border border-[var(--rf-border)] shadow-[var(--rf-shadow-card)] divide-y divide-[var(--rf-border)]">
+                  {topicPapers.map((paper) => (
+                    <div
+                      key={paper.id}
+                      className="p-4 sm:px-5 hover:bg-[var(--rf-bg-subtle)] transition-colors flex items-center justify-between gap-4"
                     >
-                      {removingPaperId === paper.id ? 'Removing...' : 'Remove'}
-                    </button>
-                  </div>
-                ))
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            to={`/library/${paper.id}`}
+                            className="font-serif text-base font-semibold text-[var(--rf-ink-primary)] hover:text-[var(--rf-accent)] transition-colors truncate focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)] rounded-[var(--rf-radius-control)]"
+                          >
+                            {paper.title}
+                          </Link>
+                          {paper.year && (
+                            <Badge variant="neutral" mono className="tabular-nums">
+                              {paper.year}
+                            </Badge>
+                          )}
+                        </div>
+                        {Array.isArray(paper.authors) && paper.authors.length > 0 && (
+                          <p className="text-xs text-[var(--rf-text-secondary)] truncate">
+                            {paper.authors.join(', ')}
+                          </p>
+                        )}
+                      </div>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => handleRemovePaperFromTopic(paper.id)}
+                        disabled={removingPaperId === paper.id}
+                        className="shrink-0"
+                      >
+                        {removingPaperId === paper.id ? 'Removing...' : 'Remove'}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
               )}
 
               {detailPagination.totalPages > 1 && (
-                <div className="flex items-center justify-between pt-2 text-xs text-stone-600">
-                  <button
-                    type="button"
+                <div className="flex items-center justify-between pt-2 text-xs text-[var(--rf-text-secondary)]">
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => loadTopicDetail(selectedTopic.id, detailPagination.page - 1)}
                     disabled={detailPagination.page <= 1}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 border border-stone-200 rounded bg-white disabled:opacity-40"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
                     <span>Previous</span>
-                  </button>
-                  <span className="font-mono">
+                  </Button>
+                  <span className="font-mono tabular-nums text-[var(--rf-text-muted)]">
                     Page {detailPagination.page} of {detailPagination.totalPages}
                   </span>
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => loadTopicDetail(selectedTopic.id, detailPagination.page + 1)}
                     disabled={detailPagination.page >= detailPagination.totalPages}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 border border-stone-200 rounded bg-white disabled:opacity-40"
                   >
                     <span>Next</span>
                     <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 </div>
               )}
-            </div>
+            </section>
           </div>
         ) : null}
 
-        {topicModalOpen && (
-          <TopicFormModal
-            editingTopic={editingTopic}
-            formName={formName}
-            setFormName={setFormName}
-            formDescription={formDescription}
-            setFormDescription={setFormDescription}
-            formColor={formColor}
-            setFormColor={setFormColor}
-            savingTopic={savingTopic}
-            topicFormError={topicFormError}
-            onClose={() => setTopicModalOpen(false)}
-            onSubmit={handleSaveTopic}
-          />
-        )}
-
-        {deleteTarget && (
-          <DeleteTopicModal
-            topic={deleteTarget}
-            deleting={deletingTopic}
-            error={deleteError}
-            onClose={() => setDeleteTarget(null)}
-            onConfirm={handleConfirmDelete}
-          />
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-6 max-w-5xl">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-2xl font-semibold text-stone-900">Research Topics</h1>
-          <p className="text-xs text-stone-500 mt-1">
-            Organize conceptual themes separately from paper tags and link publications to your knowledge graph.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={openConvertModal}
-            className="inline-flex items-center gap-1.5 px-3 py-2 border border-stone-300 bg-white hover:bg-stone-50 text-stone-800 rounded-md text-xs font-medium transition-colors"
-          >
-            <ArrowRightLeft className="h-3.5 w-3.5" />
-            <span>Convert Tag to Topic</span>
-          </button>
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-stone-900 hover:bg-stone-800 text-stone-50 rounded-md text-xs font-medium transition-colors"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>New Topic</span>
-          </button>
-        </div>
-      </div>
-
-      <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
-        <input
-          type="text"
-          value={searchFilter}
-          onChange={(e) => setSearchFilter(e.target.value)}
-          placeholder="Filter topics by name or description..."
-          className="flex-1 px-3 py-2 text-sm bg-white border border-stone-200 rounded-md focus:outline-none focus:ring-1 focus:ring-stone-400"
-        />
-        <button
-          type="submit"
-          className="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-md text-xs font-medium"
-        >
-          Filter
-        </button>
-      </form>
-
-      {topicsLoading ? (
-        <div className="p-12 text-center bg-white rounded-xl border border-stone-200">
-          <Loader2 className="h-6 w-6 text-stone-400 animate-spin mx-auto mb-2" />
-          <p className="text-xs text-stone-500">Loading topics...</p>
-        </div>
-      ) : topicsError ? (
-        <div className="p-6 bg-red-50 border border-red-200 rounded-xl flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs text-red-700">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{topicsError}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => loadTopics(searchFilter)}
-            className="px-3 py-1.5 bg-stone-900 text-stone-50 rounded text-xs font-medium"
-          >
-            Retry
-          </button>
-        </div>
-      ) : topics.length === 0 ? (
-        <div className="p-12 text-center bg-white rounded-xl border border-dashed border-stone-300 space-y-2">
-          <Tags className="h-8 w-8 text-stone-300 mx-auto" />
-          <p className="text-sm font-medium text-stone-700">No topics created yet.</p>
-          <p className="text-xs text-stone-400">
-            Create a topic manually or convert an existing paper tag into a topic.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {topics.map((topic) => (
-            <div
-              key={topic.id}
-              className="bg-white p-5 rounded-xl border border-stone-200 shadow-xs flex flex-col justify-between gap-3"
-            >
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <Link
-                    to={`/topics/${topic.id}`}
-                    className="flex items-center gap-2 font-serif text-lg font-semibold text-stone-900 hover:text-amber-800 transition-colors"
-                  >
-                    <span
-                      className="h-3 w-3 rounded-full shrink-0"
-                      style={{ backgroundColor: topic.color || '#4F46E5' }}
-                    />
-                    <span>{topic.name}</span>
-                  </Link>
-                  <span className="font-mono text-[11px] px-2 py-0.5 bg-stone-100 text-stone-600 rounded">
-                    {topic.paperCount ?? 0} paper{(topic.paperCount ?? 0) === 1 ? '' : 's'}
-                  </span>
-                </div>
-                {topic.description && (
-                  <p className="text-xs text-stone-600 line-clamp-2">{topic.description}</p>
-                )}
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-stone-100 text-xs">
-                <span className="font-mono text-[11px] text-stone-400">{topic.slug}</span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(topic)}
-                    className="text-stone-600 hover:text-stone-900 font-medium"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDeleteError(null);
-                      setDeleteTarget(topic);
-                    }}
-                    className="text-red-600 hover:text-red-800 font-medium"
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {topicModalOpen && (
         <TopicFormModal
+          open={topicModalOpen}
           editingTopic={editingTopic}
           formName={formName}
           setFormName={setFormName}
@@ -617,9 +478,7 @@ export default function TopicsPage() {
           onClose={() => setTopicModalOpen(false)}
           onSubmit={handleSaveTopic}
         />
-      )}
 
-      {deleteTarget && (
         <DeleteTopicModal
           topic={deleteTarget}
           deleting={deletingTopic}
@@ -627,202 +486,334 @@ export default function TopicsPage() {
           onClose={() => setDeleteTarget(null)}
           onConfirm={handleConfirmDelete}
         />
-      )}
+      </div>
+    );
+  }
 
-      {convertOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Convert Tag to Topic"
-          className="fixed inset-0 z-50 bg-stone-950/40 flex items-center justify-center p-4"
-        >
-          <div className="bg-white rounded-xl border border-stone-200 max-w-lg w-full p-6 space-y-4 shadow-lg">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-              <h2 className="font-serif text-lg font-semibold text-stone-900">
-                Convert Tag to Topic
-              </h2>
-              <button
-                type="button"
-                onClick={() => setConvertOpen(false)}
-                disabled={converting}
-                className="text-stone-400 hover:text-stone-600"
-              >
-                <X className="h-4 w-4" />
-              </button>
+  return (
+    <div className="space-y-6 max-w-5xl">
+      <PageHeader
+        title="Research Topics"
+        description="Organize conceptual themes separately from paper tags and link publications to your knowledge graph."
+        actions={
+          <>
+            <Button variant="secondary" size="sm" onClick={openConvertModal}>
+              <ArrowRightLeft className="h-3.5 w-3.5" />
+              <span>Convert Tag to Topic</span>
+            </Button>
+            <Button variant="primary" size="sm" onClick={openCreateModal}>
+              <Plus className="h-3.5 w-3.5" />
+              <span>New Topic</span>
+            </Button>
+          </>
+        }
+      />
+
+      <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
+        <div className="flex-1">
+          <Input
+            type="text"
+            aria-label="Filter topics"
+            value={searchFilter}
+            onChange={(e) => setSearchFilter(e.target.value)}
+            placeholder="Filter topics by name or description..."
+          />
+        </div>
+        <Button type="submit" variant="secondary" size="md">
+          Filter
+        </Button>
+      </form>
+
+      {topicsLoading ? (
+        <LoadingState label="Loading topics..." />
+      ) : topicsError ? (
+        <StatusBanner
+          variant="error"
+          message={topicsError}
+          action={
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => loadTopics(searchFilter)}
+            >
+              Retry
+            </Button>
+          }
+        />
+      ) : topics.length === 0 ? (
+        <EmptyState
+          icon={Tags}
+          title="No topics created yet."
+          description="Create a topic manually or convert an existing paper tag into a topic."
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button variant="secondary" size="sm" onClick={openConvertModal}>
+                <ArrowRightLeft className="h-3.5 w-3.5" />
+                <span>Convert Tag to Topic</span>
+              </Button>
+              <Button variant="primary" size="sm" onClick={openCreateModal}>
+                <Plus className="h-3.5 w-3.5" />
+                <span>Create Topic</span>
+              </Button>
             </div>
-
-            <form onSubmit={handlePreviewConversion} className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-stone-700 mb-1">
-                  Existing Paper Tag *
-                </label>
-                <input
-                  type="text"
-                  value={convertTag}
-                  onChange={(e) => {
-                    setConvertTag(e.target.value);
-                    setPreviewData(null);
-                  }}
-                  placeholder="e.g. deep-learning"
-                  className="w-full px-3 py-2 text-sm border border-stone-200 rounded-md"
-                  required
-                />
-                <p className="text-[11px] text-stone-400 mt-1">
-                  Original Paper.tags values are preserved untouched.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-stone-700 mb-1">
-                    Topic Name (optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={convertTopicName}
-                    onChange={(e) => setConvertTopicName(e.target.value)}
-                    placeholder="Defaults to tag"
-                    className="w-full px-3 py-2 text-sm border border-stone-200 rounded-md"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-stone-700 mb-1">
-                    Topic Color
-                  </label>
-                  <div className="flex items-center gap-1.5 pt-1">
-                    {PRESET_COLORS.map((hex) => (
-                      <button
-                        key={hex}
-                        type="button"
-                        onClick={() => setConvertColor(hex)}
-                        className={`h-6 w-6 rounded-full border-2 ${
-                          convertColor === hex ? 'border-stone-900' : 'border-transparent'
-                        }`}
-                        style={{ backgroundColor: hex }}
-                        aria-label={`Select color ${hex}`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {convertError && (
-                <div className="p-2.5 bg-red-50 border border-red-200 rounded text-xs text-red-700">
-                  {convertError}
-                </div>
-              )}
-
-              {previewData && !conversionProgress && (
-                <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-lg space-y-2 text-xs">
-                  {previewData.totalMatchingPaperCount === 0 ? (
-                    <p className="text-stone-600">No matching papers found for this tag.</p>
-                  ) : (
-                    <>
-                      <p className="font-medium text-stone-800">
-                        Preview: {previewData.matchedPaperCount} of{' '}
-                        {previewData.totalMatchingPaperCount} matching papers in first batch
-                      </p>
-                      <p className="text-stone-600">
-                        {previewData.wouldCreateTopic
-                          ? `Will create new topic "${previewData.targetName}" (${previewData.targetSlug})`
-                          : `Will reuse existing topic "${previewData.topic?.name}" (${previewData.targetSlug})`}
-                        {' · '}To link: {previewData.toLinkCount}, already linked:{' '}
-                        {previewData.alreadyLinkedCount}
-                      </p>
-                    </>
-                  )}
-                </div>
-              )}
-
-              {conversionProgress && (
-                <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-lg space-y-2 text-xs">
-                  <div className="flex items-center gap-2 font-medium text-stone-800">
-                    {converting ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : conversionProgress.pausedOnFailure ? (
-                      <AlertCircle className="h-4 w-4 text-amber-600" />
-                    ) : (
-                      <Check className="h-4 w-4 text-emerald-600" />
-                    )}
-                    <span>
-                      Processed {conversionProgress.processedCount} of{' '}
-                      {conversionProgress.totalMatchingPaperCount} papers
-                    </span>
-                  </div>
-                  <p className="text-stone-600">
-                    Linked: {conversionProgress.linkedCount} · Already linked:{' '}
-                    {conversionProgress.alreadyLinkedCount} · Failed:{' '}
-                    {conversionProgress.failedCount}
-                  </p>
-                  {conversionProgress.pausedOnFailure && (
-                    <div className="flex items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          runConversionFromCursor(conversionProgress.currentCursor, {
-                            ...conversionProgress,
-                            processedCount:
-                              conversionProgress.processedCount -
-                              (previewData?.matchedPaperCount || 0),
-                          })
-                        }
-                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-stone-900 text-stone-50 rounded text-xs font-medium"
-                      >
-                        <RefreshCw className="h-3 w-3" />
-                        <span>Retry Current Batch</span>
-                      </button>
-                      {conversionProgress.hasMore && conversionProgress.nextCursor && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            runConversionFromCursor(conversionProgress.nextCursor, conversionProgress)
-                          }
-                          className="px-3 py-1.5 border border-stone-300 rounded text-xs font-medium text-stone-700"
-                        >
-                          Continue Next Batch
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setConvertOpen(false)}
-                  disabled={converting}
-                  className="px-3 py-1.5 border border-stone-200 rounded-md text-xs font-medium text-stone-700"
-                >
-                  Close
-                </button>
-                <button
-                  type="submit"
-                  disabled={!convertTag.trim() || previewLoading || converting}
-                  className="px-3 py-1.5 border border-stone-300 bg-white hover:bg-stone-50 rounded-md text-xs font-medium text-stone-800 disabled:opacity-50"
-                >
-                  {previewLoading ? 'Previewing...' : 'Preview Conversion'}
-                </button>
-                {previewData && previewData.totalMatchingPaperCount > 0 && !conversionProgress && (
-                  <button
-                    type="button"
-                    onClick={() => runConversionFromCursor(null, null)}
-                    disabled={converting}
-                    className="px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-stone-50 rounded-md text-xs font-medium disabled:opacity-50"
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {topics.map((topic) => (
+            <article
+              key={topic.id}
+              className="bg-[var(--rf-bg-surface)] p-5 rounded-[var(--rf-radius-card)] border border-[var(--rf-border)] shadow-[var(--rf-shadow-card)] hover:border-[var(--rf-border-strong)] transition-colors flex flex-col justify-between gap-3"
+            >
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <Link
+                    to={`/topics/${topic.id}`}
+                    className="flex items-center gap-2 font-serif text-lg font-semibold text-[var(--rf-ink-primary)] hover:text-[var(--rf-accent)] transition-colors rounded-[var(--rf-radius-control)] focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)]"
                   >
-                    {converting ? 'Converting...' : 'Confirm & Convert'}
-                  </button>
+                    <span
+                      className="h-3 w-3 rounded-full shrink-0 border border-[var(--rf-border)]"
+                      style={{ backgroundColor: topic.color || '#4F46E5' }}
+                      aria-hidden="true"
+                    />
+                    <span>{topic.name}</span>
+                  </Link>
+                  <Badge variant="neutral" mono className="tabular-nums shrink-0">
+                    {topic.paperCount ?? 0} paper{(topic.paperCount ?? 0) === 1 ? '' : 's'}
+                  </Badge>
+                </div>
+                {topic.description && (
+                  <p className="text-xs text-[var(--rf-text-secondary)] line-clamp-2 leading-relaxed">
+                    {topic.description}
+                  </p>
                 )}
               </div>
-            </form>
-          </div>
+
+              <div className="flex items-center justify-between pt-3 border-t border-[var(--rf-border)] text-xs">
+                <span className="font-mono text-[11px] text-[var(--rf-text-muted)]">
+                  {topic.slug}
+                </span>
+                <div className="flex items-center gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => openEditModal(topic)}>
+                    Edit
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeleteTarget(topic);
+                    }}
+                    className="text-[var(--rf-danger)] hover:bg-[var(--rf-danger-soft)] hover:text-[var(--rf-danger)]"
+                  >
+                    Delete
+                  </Button>
+                </div>
+              </div>
+            </article>
+          ))}
         </div>
       )}
+
+      <TopicFormModal
+        open={topicModalOpen}
+        editingTopic={editingTopic}
+        formName={formName}
+        setFormName={setFormName}
+        formDescription={formDescription}
+        setFormDescription={setFormDescription}
+        formColor={formColor}
+        setFormColor={setFormColor}
+        savingTopic={savingTopic}
+        topicFormError={topicFormError}
+        onClose={() => setTopicModalOpen(false)}
+        onSubmit={handleSaveTopic}
+      />
+
+      <DeleteTopicModal
+        topic={deleteTarget}
+        deleting={deletingTopic}
+        error={deleteError}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+      />
+
+      <Modal
+        open={convertOpen}
+        onClose={() => !converting && setConvertOpen(false)}
+        title="Convert Tag to Topic"
+        size="lg"
+        disableClose={converting}
+      >
+        <form onSubmit={handlePreviewConversion} className="space-y-4">
+          <FormField
+            id="convert-tag-input"
+            label="Existing Paper Tag"
+            required
+            hint="Original Paper.tags values are preserved untouched."
+          >
+            <Input
+              type="text"
+              value={convertTag}
+              onChange={(e) => {
+                setConvertTag(e.target.value);
+                setPreviewData(null);
+              }}
+              placeholder="e.g. deep-learning"
+              required
+            />
+          </FormField>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormField id="convert-topic-name" label="Topic Name (optional)">
+              <Input
+                type="text"
+                value={convertTopicName}
+                onChange={(e) => setConvertTopicName(e.target.value)}
+                placeholder="Defaults to tag"
+              />
+            </FormField>
+
+            <div className="space-y-1.5">
+              <span className="block text-xs font-medium text-[var(--rf-text-secondary)]">
+                Topic Color
+              </span>
+              <div className="flex items-center gap-1.5 pt-1.5">
+                {PRESET_COLORS.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    onClick={() => setConvertColor(hex)}
+                    aria-pressed={convertColor === hex}
+                    className={`h-6 w-6 rounded-full border-2 transition-transform focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)] focus-visible:outline-offset-2 ${
+                      convertColor === hex
+                        ? 'border-[var(--rf-ink-primary)] scale-110'
+                        : 'border-transparent'
+                    }`}
+                    style={{ backgroundColor: hex }}
+                    aria-label={`Select color ${hex}`}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {convertError && <StatusBanner variant="error" message={convertError} />}
+
+          {previewData && !conversionProgress && (
+            <div className="p-3.5 bg-[var(--rf-bg-subtle)] border border-[var(--rf-border)] rounded-[var(--rf-radius-card)] space-y-1.5 text-xs">
+              {previewData.totalMatchingPaperCount === 0 ? (
+                <p className="text-[var(--rf-text-secondary)]">
+                  No matching papers found for this tag.
+                </p>
+              ) : (
+                <>
+                  <p className="font-semibold text-[var(--rf-ink-primary)] font-mono text-[11px] tabular-nums">
+                    Preview: {previewData.matchedPaperCount} of{' '}
+                    {previewData.totalMatchingPaperCount} matching papers in first batch
+                  </p>
+                  <p className="text-[var(--rf-text-secondary)]">
+                    {previewData.wouldCreateTopic
+                      ? `Will create new topic "${previewData.targetName}" (${previewData.targetSlug})`
+                      : `Will reuse existing topic "${previewData.topic?.name}" (${previewData.targetSlug})`}
+                    {' · '}To link: {previewData.toLinkCount}, already linked:{' '}
+                    {previewData.alreadyLinkedCount}
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+
+          {conversionProgress && (
+            <div className="p-3.5 bg-[var(--rf-bg-subtle)] border border-[var(--rf-border)] rounded-[var(--rf-radius-card)] space-y-2 text-xs">
+              <div className="flex items-center gap-2 font-semibold text-[var(--rf-ink-primary)] tabular-nums">
+                {converting ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--rf-accent)]" />
+                ) : conversionProgress.pausedOnFailure ? (
+                  <AlertCircle className="h-4 w-4 text-[var(--rf-amber)]" />
+                ) : (
+                  <Check className="h-4 w-4 text-[var(--rf-success)]" />
+                )}
+                <span>
+                  Processed {conversionProgress.processedCount} of{' '}
+                  {conversionProgress.totalMatchingPaperCount} papers
+                </span>
+              </div>
+              <p className="text-[var(--rf-text-secondary)] font-mono text-[11px] tabular-nums">
+                Linked: {conversionProgress.linkedCount} · Already linked:{' '}
+                {conversionProgress.alreadyLinkedCount} · Failed:{' '}
+                {conversionProgress.failedCount}
+              </p>
+              {conversionProgress.pausedOnFailure && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() =>
+                      runConversionFromCursor(conversionProgress.currentCursor, {
+                        ...conversionProgress,
+                        processedCount:
+                          conversionProgress.processedCount -
+                          (previewData?.matchedPaperCount || 0),
+                      })
+                    }
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>Retry Current Batch</span>
+                  </Button>
+                  {conversionProgress.hasMore && conversionProgress.nextCursor && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        runConversionFromCursor(conversionProgress.nextCursor, conversionProgress)
+                      }
+                    >
+                      Continue Next Batch
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[var(--rf-border)]">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setConvertOpen(false)}
+              disabled={converting}
+            >
+              Close
+            </Button>
+            <Button
+              type="submit"
+              variant="secondary"
+              size="sm"
+              disabled={!convertTag.trim() || previewLoading || converting}
+              loading={previewLoading}
+            >
+              <span>{previewLoading ? 'Previewing...' : 'Preview Conversion'}</span>
+            </Button>
+            {previewData && previewData.totalMatchingPaperCount > 0 && !conversionProgress && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => runConversionFromCursor(null, null)}
+                loading={converting}
+              >
+                <span>{converting ? 'Converting...' : 'Confirm & Convert'}</span>
+              </Button>
+            )}
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
 
 function TopicFormModal({
+  open,
   editingTopic,
   formName,
   setFormName,
@@ -836,129 +827,105 @@ function TopicFormModal({
   onSubmit,
 }) {
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={editingTopic ? 'Edit Topic' : 'Create Topic'}
-      className="fixed inset-0 z-50 bg-stone-950/40 flex items-center justify-center p-4"
+    <Modal
+      open={open}
+      onClose={() => !savingTopic && onClose()}
+      title={editingTopic ? 'Edit Topic' : 'Create Topic'}
+      size="md"
+      disableClose={savingTopic}
     >
-      <div className="bg-white rounded-xl border border-stone-200 max-w-md w-full p-6 space-y-4 shadow-lg">
-        <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-          <h2 className="font-serif text-lg font-semibold text-stone-900">
-            {editingTopic ? 'Edit Topic' : 'Create Topic'}
-          </h2>
-          <button type="button" onClick={onClose} className="text-stone-400 hover:text-stone-600">
-            <X className="h-4 w-4" />
-          </button>
+      <form onSubmit={onSubmit} className="space-y-4">
+        <FormField id="topic-form-name" label="Topic Name" required>
+          <Input
+            type="text"
+            value={formName}
+            onChange={(e) => setFormName(e.target.value)}
+            placeholder="e.g. Attention Mechanisms"
+            required
+          />
+        </FormField>
+
+        <FormField id="topic-form-description" label="Description">
+          <Input
+            as="textarea"
+            value={formDescription}
+            onChange={(e) => setFormDescription(e.target.value)}
+            rows={3}
+            placeholder="Optional description of this research theme..."
+          />
+        </FormField>
+
+        <div className="space-y-1.5">
+          <span className="block text-xs font-medium text-[var(--rf-text-secondary)]">Color</span>
+          <div className="flex items-center gap-2">
+            {PRESET_COLORS.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                onClick={() => setFormColor(hex)}
+                aria-pressed={formColor === hex}
+                className={`h-6 w-6 rounded-full border-2 transition-transform focus-visible:outline-2 focus-visible:outline-[var(--rf-accent)] focus-visible:outline-offset-2 ${
+                  formColor === hex
+                    ? 'border-[var(--rf-ink-primary)] scale-110'
+                    : 'border-transparent'
+                }`}
+                style={{ backgroundColor: hex }}
+                aria-label={`Color ${hex}`}
+              />
+            ))}
+          </div>
         </div>
 
-        <form onSubmit={onSubmit} className="space-y-3">
-          <div>
-            <label className="block text-xs font-medium text-stone-700 mb-1">Topic Name *</label>
-            <input
-              type="text"
-              value={formName}
-              onChange={(e) => setFormName(e.target.value)}
-              placeholder="e.g. Attention Mechanisms"
-              className="w-full px-3 py-2 text-sm border border-stone-200 rounded-md"
-              required
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-stone-700 mb-1">Description</label>
-            <textarea
-              value={formDescription}
-              onChange={(e) => setFormDescription(e.target.value)}
-              rows={3}
-              placeholder="Optional description of this research theme..."
-              className="w-full px-3 py-2 text-sm border border-stone-200 rounded-md"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-stone-700 mb-1">Color</label>
-            <div className="flex items-center gap-2">
-              {PRESET_COLORS.map((hex) => (
-                <button
-                  key={hex}
-                  type="button"
-                  onClick={() => setFormColor(hex)}
-                  className={`h-6 w-6 rounded-full border-2 ${
-                    formColor === hex ? 'border-stone-900' : 'border-transparent'
-                  }`}
-                  style={{ backgroundColor: hex }}
-                  aria-label={`Color ${hex}`}
-                />
-              ))}
-            </div>
-          </div>
+        {topicFormError && <StatusBanner variant="error" message={topicFormError} />}
 
-          {topicFormError && (
-            <div className="p-2.5 bg-red-50 border border-red-200 rounded text-xs text-red-700">
-              {topicFormError}
-            </div>
-          )}
-
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={savingTopic}
-              className="px-3 py-1.5 border border-stone-200 rounded-md text-xs font-medium text-stone-700"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={!formName.trim() || savingTopic}
-              className="px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-stone-50 rounded-md text-xs font-medium disabled:opacity-50"
-            >
-              {savingTopic ? 'Saving...' : editingTopic ? 'Save Changes' : 'Create Topic'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--rf-border)]">
+          <Button variant="secondary" size="sm" onClick={onClose} disabled={savingTopic}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            loading={savingTopic}
+            disabled={!formName.trim() || savingTopic}
+          >
+            <span>{savingTopic ? 'Saving...' : editingTopic ? 'Save Changes' : 'Create Topic'}</span>
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
 function DeleteTopicModal({ topic, deleting, error, onClose, onConfirm }) {
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Delete Topic"
-      className="fixed inset-0 z-50 bg-stone-950/40 flex items-center justify-center p-4"
-    >
-      <div className="bg-white rounded-xl border border-stone-200 max-w-md w-full p-6 space-y-4 shadow-lg">
-        <h2 className="font-serif text-lg font-semibold text-stone-900">Delete Topic?</h2>
-        <p className="text-xs text-stone-600">
-          Are you sure you want to delete <strong>{topic.name}</strong>? Associated publications
-          and their original tags will remain untouched in your library.
-        </p>
-        {error && (
-          <div className="p-2.5 bg-red-50 border border-red-200 rounded text-xs text-red-700">
-            {error}
-          </div>
-        )}
-        <div className="flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={deleting}
-            className="px-3 py-1.5 border border-stone-200 rounded-md text-xs font-medium text-stone-700"
-          >
+    <Modal
+      open={Boolean(topic)}
+      onClose={() => !deleting && onClose()}
+      title="Delete Topic?"
+      size="sm"
+      disableClose={deleting}
+      footer={
+        <>
+          <Button variant="secondary" size="sm" onClick={onClose} disabled={deleting}>
             Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={deleting}
-            className="px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-md text-xs font-medium disabled:opacity-50"
-          >
-            {deleting ? 'Deleting...' : 'Delete Topic'}
-          </button>
+          </Button>
+          <Button variant="danger" size="sm" onClick={onConfirm} loading={deleting}>
+            <span>{deleting ? 'Deleting...' : 'Delete Topic'}</span>
+          </Button>
+        </>
+      }
+    >
+      {topic && (
+        <div className="space-y-3">
+          <p className="text-xs text-[var(--rf-text-secondary)] leading-relaxed">
+            Are you sure you want to delete{' '}
+            <strong className="font-semibold text-[var(--rf-ink-primary)]">{topic.name}</strong>?
+            Associated publications and their original tags will remain untouched in your library.
+          </p>
+          {error && <StatusBanner variant="error" message={error} />}
         </div>
-      </div>
-    </div>
+      )}
+    </Modal>
   );
 }
