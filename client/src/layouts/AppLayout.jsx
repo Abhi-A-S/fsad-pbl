@@ -5,6 +5,7 @@ import {
   LayoutDashboard, 
   FolderKanban, 
   Tags,
+  Share2,
   PlusCircle, 
   Search, 
   Library,
@@ -71,6 +72,7 @@ export default function AppLayout({ children }) {
     { name: 'Library', path: '/library', icon: BookOpen, count: papers.length },
     { name: 'Collections', path: '/collections', icon: FolderKanban, count: collections.length },
     { name: 'Topics', path: '/topics', icon: Tags },
+    { name: 'Knowledge Graph', path: '/graph', icon: Share2 },
     { name: 'Import DOI', path: '/import', icon: PlusCircle },
   ];
 
