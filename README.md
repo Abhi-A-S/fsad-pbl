@@ -1,312 +1,238 @@
 # ResearchForge
 
-**A Collaborative Scholarly Discovery and Research Knowledge Management Platform**
-
-ResearchForge is a full-stack web application designed for researchers, students, and academic teams to discover, organise, curate, and explore academic literature. Built on the **MERN stack** (MongoDB, Express, React, Node.js), it replaces fragmented research workflows with a unified, extensible platform featuring automated bibliographic metadata ingestion via Crossref, personal research library management, full-text search with database-level pagination, thematic collections, and secure authentication.
+ResearchForge is a scholarly research discovery and personal knowledge management platform built on the MERN stack. It helps researchers, students, and independent scholars ingest academic literature, verify and enrich bibliographic metadata without losing provenance, organize papers into thematic collections and topics, discover conceptual links via semantic search, and explore citation, topic, and similarity neighborhoods in an interactive knowledge graph.
 
 ---
 
-## 1. Implemented Features (MVP)
+## 1. Key Features
 
-### 1.1 Secure Authentication & Session Management
-- **User Registration & Login**: Validated user signup and credential authentication with display names and unique email enforcement.
-- **Robust Security**: Passwords hashed with `bcryptjs` (cost factor 12); authentication delivered via signed JSON Web Tokens (JWT) stored in `HttpOnly`, `SameSite=Lax` cookies to prevent XSS credential theft.
-- **Persistent Session Hydration**: Automatic `/api/auth/me` session recovery on application reload with graceful unauthenticated handling.
-- **Clean Logout**: Dedicated endpoint and client context to invalidate authentication cookies and clear local state.
-
-### 1.2 Publication Ingestion & Bibliographic Verification
-- **Crossref DOI Metadata Retrieval**: Instant metadata lookup via standard DOI strings (e.g., `10.1038/nature14539`), identifying with Crossref polite pool conventions.
-- **Metadata Verification Form**: Full pre-commit form to verify and refine titles, authors, publication years, exact dates, venues/journals, publishers, URLs, topic tags, and abstracts.
-- **Manual Bibliographic Entry**: Direct entry mode allowing scholars to manually catalog pre-prints, whitepapers, or archival items lacking formal DOIs.
-- **Duplicate Prevention**: Scoped DOI uniqueness enforcement per user library (returns HTTP 409 Conflict if duplicate DOI is attempted).
-- **Initial Collection Assignment**: Ability to assign publications directly to one or more thematic collections during ingestion with resilient partial-failure feedback.
-
-### 1.3 Personal Research Library & Discovery
-- **Strict Owner Isolation**: Multi-tenant data model ensuring each scholar's library and collections are strictly isolated at the database query level (`owner: req.user._id`).
-- **Debounced Search**: Responsive full-text search across publication titles, author lists, abstracts, DOIs, and keywords.
-- **Database-Level Pagination**: MongoDB-native pagination (`page`, `limit`) preserving exact totals, DOI matches prioritised before text relevance, and stable ordering without loading the entire library into server memory.
-- **Tag Filtering**: Rapid client-side topic filtering via interactive tag pills.
-
-### 1.4 Publication Dossiers & Cascade Cleanup
-- **Detailed Publication Dossier**: Dedicated view presenting complete bibliographic citations, abstract typography, topic tags, and external DOI resolver links.
-- **Cascading Deletion**: Atomic publication deletion with automated `$pull` cleanup removing references from all collections, preventing orphaned document pointers.
-- **In-Place Updates**: Editable publication records with immediate reactive UI reflection.
-
-### 1.5 Thematic Collections Management
-- **Flexible Topic Grouping**: Create and describe custom research folders/dossiers (e.g., "Transformer Architectures", "Quantum Computing").
-- **Unique Collection Names**: Scoped uniqueness per researcher preventing duplicate folder naming.
-- **Dynamic Membership**: Add and remove publications from collections with reactive state updates.
-- **Sidebar Integration**: Pinned collection shortcuts in the global navigation displaying real-time publication counts.
+- **User Registration & Authentication**: Email/password registration and login backed by `bcryptjs` password hashing and signed JWT sessions stored in `HttpOnly` cookies, with automatic session hydration (`/api/auth/me`) and clean logout.
+- **DOI Import & Multi-Agency Resolution**: Look up bibliographic metadata by DOI using registration-agency-aware resolution across Crossref, DataCite, arXiv Atom API (`10.48550/arXiv.*` and `arxivId` support), and OpenAlex non-destructive supplementation, review/edit fields before saving, assign initial collections, prevent duplicate DOIs per user, or enter papers manually.
+- **Metadata Enrichment**: Non-destructive inline OpenAlex metadata enrichment on saved paper dossiers with candidate disambiguation and field-level diff selection (`add` vs. `update`).
+- **Personal Research Library**: Owner-isolated paper catalog with database-level pagination, tag filtering, and detailed publication dossiers (title, authors, year, publication date, venue, publisher, DOI, arXiv ID, abstract, tags, and cascading delete cleanup).
+- **Keyword & Semantic Search**: Full-text/regex keyword search (with DOI prioritization) alongside vector similarity search over paper abstracts using Gemini embeddings (`gemini-embedding-001`) and application-side cosine similarity.
+- **Background Embedding Processing**: Database-backed background worker (`PaperEmbedding` + `embeddingWorker`) that queues, generates, reconciles, and supports manual retries (`POST /api/papers/:id/embedding/retry`) for paper embeddings.
+- **Thematic Collections**: Create and manage named collections, assign or remove papers from collections, and access pinned collection shortcuts from the navigation shell.
+- **Research Topics & Tag-to-Topic Conversion**: First-class `Topic` entities linked to papers via `GraphEdge` (`topic_membership`), complete with color/slug metadata, topic detail pages, and cursor-batched Tag-to-Topic conversion with dry-run previews and untouched `Paper.tags`.
+- **Incoming & Outgoing Citations**: Extract outgoing references (up to 100 per run) from OpenAlex/Crossref with preview (`dryRun`) and partial-failure diagnostics, manually link library or external references, filter by provenance (`Manual`, `OpenAlex`, `Crossref`), and view both outgoing references and incoming library citations.
+- **Interactive Knowledge Graph**: Cytoscape.js visualization (`CoSE`, `Concentric`, `Breadthfirst`) combining citation, topic, and semantic similarity relationships, with relation toggles, citation direction and traversal depth (`1–3` hops), external reference toggle, debounced similarity threshold (`0.55–1.00`), node/edge inspector, `"Explore From Here"` recentering, and a keyboard-accessible node index.
 
 ---
 
 ## 2. Technology Stack
 
-| Layer | Technology | Version / Specification | Role |
-| :--- | :--- | :--- | :--- |
-| **Frontend** | React | 19.x | Component-driven user interface |
-| **Tooling & Build** | Vite | 6.x | Fast development server and production bundler |
-| **Styling** | Tailwind CSS | 4.x | Utility-first responsive design system |
-| **Routing** | React Router | 7.x | Client-side routing and protected routes |
-| **Icons** | Lucide React | Latest | Clean, accessible SVG iconography |
-| **Backend Runtime**| Node.js | 22 LTS (ES Modules) | High-performance server environment |
-| **API Server** | Express.js | 5.x | RESTful routing, middleware, and request handling |
-| **Database** | MongoDB | 7.x / 8.x | Document-oriented database for scholarly records |
-| **ODM** | Mongoose | 9.x | Schemas, validation, indexes, and middleware |
-| **Metadata Sources**| Crossref & OpenAlex REST APIs | v1 | Primary Crossref resolution with OpenAlex secondary enrichment |
-| **Testing** | Node Test Runner / Vitest | Built-in / 5.x | Comprehensive backend and frontend test suites |
+| Category | Technology | Package / Version |
+| :--- | :--- | :--- |
+| **Frontend** | React, React DOM, React Router | `react` (`^19.0.0`), `react-dom` (`^19.0.0`), `react-router-dom` (`^7.2.0`) |
+| | Styling & UI Tooling | Tailwind CSS (`^4.0.0`), `@tailwindcss/vite` (`^4.0.0`), `lucide-react` (`^1.16.0`) |
+| | Graph Visualization | Cytoscape.js (`cytoscape ^3.35.0`) |
+| | Build Tooling | Vite (`^6.0.0`), `@vitejs/plugin-react` (`^4.3.0`) |
+| **Backend** | Runtime & Framework | Node.js (22 LTS recommended, ES Modules), Express (`^5.3.0`) |
+| | Auth & Security | `jsonwebtoken` (`^9.0.3`), `bcryptjs` (`^3.0.3`), `helmet` (`^8.3.0`), `cors` (`^2.8.6`), `cookie-parser` (`^1.4.7`), `dotenv` (`^18.0.9`) |
+| | External Metadata APIs | Crossref, DataCite, arXiv Atom API, OpenAlex |
+| **Database** | MongoDB & ODM | MongoDB (local or Atlas), Mongoose (`^9.12.0`) |
+| **AI & Semantic Search** | Embeddings & Similarity | Google Gemini Embeddings API (`gemini-embedding-001` via REST), application-side cosine similarity |
+| **Testing & Dev Tools** | Backend Testing | Node.js built-in test runner (`node --test`) |
+| | Frontend Testing | Vitest (`^5.1.1`), React Testing Library (`^16.3.3`), `@testing-library/jest-dom` (`^8.0.0`), `@testing-library/user-event` (`^14.6.13`), `jsdom` (`^31.0.1`) |
 
 ---
 
-## 3. High-Level Architecture
+## 3. Application Architecture
 
-ResearchForge follows a modular, layered architecture with a strict separation of concerns:
+ResearchForge uses a modular three-tier MERN architecture:
+
+- **React Frontend (`client/`)**: Single-page application served by Vite in development (proxying `/api` requests to the Express server on port `5000`). Uses React Context (`AuthContext`, `LibraryContext`) and native `fetch` service modules (`authApi`, `paperApi`, `collectionApi`, `topicApi`, `graphApi`) with `credentials: 'include'` for cookie-based authentication.
+- **Express API Server (`server/`)**: Follows a strict separation of responsibilities across routes, controllers, services, middleware, models, and a background worker:
+  - **Middleware**: `helmet`, `cors`, `cookie-parser`, JWT authentication (`authenticate`), and centralized error handling.
+  - **Controllers & Services**: Orchestrate bibliographic lookups (Crossref -> DataCite/arXiv), OpenAlex metadata enrichment, citation extraction, topic/graph edge persistence, and semantic query embedding/scoring.
+  - **Background Worker (`embeddingWorker.js`)**: Runs inside the Node.js server process (when enabled) to poll for pending `PaperEmbedding` jobs and reconcile missing or stale embeddings.
+- **MongoDB Database**: Stores `User`, `Paper`, `Collection`, `Topic`, `PaperEmbedding`, and `GraphEdge` documents with owner-scoped indexes for data isolation and paginated queries.
 
 ```mermaid
 flowchart TB
-    A["Browser / React Client"]
-    B["Express.js API Server"]
-    C["MongoDB Storage Engine"]
+    Client["React SPA (Vite / client)"]
+    API["Express.js API Server (server)"]
+    Worker["In-Process Embedding Worker"]
+    DB["MongoDB (Mongoose ODM)"]
+    ExtMeta["Crossref / DataCite / arXiv / OpenAlex"]
+    Gemini["Gemini Embeddings API"]
 
-    A <-->|"Native Fetch API<br/>Credentials / Cookies Included"| B
-    B <-->|"Mongoose ODM"| C
-
-    subgraph SERVER["Express.js API Server"]
-        direction TB
-        D["CORS & Security Middleware<br/>Helmet, Cookie Parser"]
-        E["Auth Middleware<br/>JWT Cookie Verification & User Hydration"]
-        F["Route Mappings<br/>/api/auth · /api/papers<br/>/api/collections · /api/health"]
-        G["Controllers<br/>Orchestration, Request Sanitisation<br/>& HTTP Contracts"]
-        H["Services<br/>Crossref Polite Client<br/>Token Generation & Verification"]
-
-        D --> E --> F --> G --> H
-    end
-
-    subgraph DATABASE["MongoDB Collections"]
-        direction TB
-        I["users<br/>Hashed Credentials & Profile Details"]
-        J["papers<br/>Bibliographic Records<br/>Compound Text & Owner Indexes"]
-        K["collections<br/>Thematic Groupings<br/>Paper References (ObjectId)"]
-    end
-
-    B --- SERVER
-    C --- DATABASE
-
-    style A fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
-    style B fill:#dcfce7,stroke:#16a34a,color:#14532d
-    style C fill:#fef3c7,stroke:#d97706,color:#78350f
+    Client <-->|"JSON over HTTP + HttpOnly JWT Cookie"| API
+    API <-->|"Mongoose Models (User, Paper, Collection, Topic, PaperEmbedding, GraphEdge)"| DB
+    API -->|"DOI Lookup, Enrichment, Citations"| ExtMeta
+    API -->|"Query Embedding (Semantic Search)"| Gemini
+    Worker <-->|"Poll & Persist Embeddings"| DB
+    Worker -->|"Document Embedding"| Gemini
 ```
-
-- **Routes**: Handle URL mapping, route parameters, and middleware attachment only.
-- **Controllers**: Orchestrate request parsing, input sanitisation, service execution, and HTTP response formatting.
-- **Models**: Enforce Mongoose schemas, compound indexes (e.g., text search indexes with owner scoping), and data-layer invariants.
-- **Frontend Contexts**: Centralise reactive authentication (`AuthContext`) and library/collection operations (`LibraryContext`).
 
 ---
 
-## 4. Project Directory Structure
+## 4. Project Structure
 
 ```text
 fsad-pbl/
-├── client/                         # React frontend client
+├── client/                         # React + Vite frontend
 │   ├── src/
-│   │   ├── context/                # Global React contexts (AuthContext, LibraryContext)
-│   │   ├── layouts/                # Base layouts (AppLayout with sidebar & user profile)
-│   │   ├── pages/                  # Page components (Dashboard, Library, Import, Collections, Dossier)
-│   │   │   └── __tests__/          # Page-level integration tests
-│   │   ├── services/               # Native-fetch API abstractions (authApi, paperApi, collectionApi)
-│   │   ├── test/                   # Vitest setup and testing utilities
-│   │   ├── App.jsx                 # Route configurations and protected route wrappers
-│   │   └── main.jsx                # React application entry point
-│   ├── package.json                # Frontend dependencies and test scripts
-│   └── vite.config.js              # Vite and Vitest configuration
-│
-├── server/                         # Express.js backend server
+│   │   ├── components/             # Shared UI primitives (ui/), graph/ components, citations, route guards
+│   │   ├── context/                # AuthContext and LibraryContext
+│   │   ├── layouts/                # AppLayout (responsive navigation shell)
+│   │   ├── pages/                  # Dashboard, Library, ImportDoi, PaperDetail, Collections, Topics, KnowledgeGraph, Auth
+│   │   ├── services/               # Fetch API clients (auth, papers, collections, topics, graph)
+│   │   ├── utils/                  # Graph data transformers and client helpers
+│   │   ├── App.jsx                 # Client route definitions
+│   │   └── main.jsx                # React entrypoint
+│   ├── index.html
+│   ├── package.json
+│   └── vite.config.js
+├── server/                         # Express.js API + background embedding worker
 │   ├── src/
-│   │   ├── config/                 # Environment validation, database bootstrapper, CORS
-│   │   ├── controllers/            # Request handlers (auth, papers, collections)
-│   │   ├── middleware/             # Auth verification, error handling, request logger
-│   │   ├── models/                 # Mongoose models (User, Paper, Collection)
-│   │   ├── routes/                 # REST endpoint routers
-│   │   ├── services/               # Business logic (Crossref client, token service)
+│   │   ├── config/                 # Environment config, database connection
+│   │   ├── controllers/            # Request handlers (auth, papers, collections, topics, graph)
+│   │   ├── middleware/             # Auth verification and error handling
+│   │   ├── models/                 # Mongoose schemas (User, Paper, Collection, Topic, PaperEmbedding, GraphEdge)
+│   │   ├── routes/                 # /api/health, /api/auth, /api/papers, /api/collections, /api/topics, /api/graph
+│   │   ├── services/               # Crossref, DataCite/arXiv, OpenAlex, enrichment, citations, embeddings, graph queries
+│   │   ├── workers/                # Background embedding worker
 │   │   ├── app.js                  # Express application setup
-│   │   └── server.js               # HTTP server bootstrap entry
-│   ├── tests/                      # Unit and integration test suites
-│   │   ├── models/                 # Mongoose schema and index tests
-│   │   ├── routes/                 # API endpoint integration tests (MongoDB Memory Server)
-│   │   └── services/               # Service unit tests (Crossref, JWT)
-│   └── package.json                # Backend dependencies and test scripts
-│
+│   │   └── server.js               # HTTP server & worker lifecycle entrypoint
+│   ├── tests/                      # Backend unit and integration tests (helpers, models, routes, services, workers)
+│   └── package.json
 ├── scripts/
-│   └── dev.js                      # Concurrent development orchestrator
-│
-├── .env.example                    # Environment variable configuration template
-├── package.json                    # Root workspace convenience commands
-├── LICENSE                         # Apache 2.0 License
-└── README.md                       # System documentation
+│   └── dev.js                      # Concurrent client + server dev runner
+├── .env.example                    # Environment configuration template
+├── package.json                    # Root convenience scripts
+├── LICENSE                         # Apache License 2.0
+└── README.md
 ```
 
 ---
 
-## 5. Getting Started
+## 5. Prerequisites
 
-### 5.1 Prerequisites
-- **Node.js**: Version 22 LTS or higher.
-- **npm**: Version 10 or higher.
-- **MongoDB**: A running local MongoDB instance (`mongod`) or a MongoDB Atlas connection string.
-
-### 5.2 Fresh Clone Installation
-Clone the repository and install all dependencies for both the frontend and backend using the root setup command:
-
-```bash
-git clone https://github.com/Abhi-A-S/fsad-pbl.git
-cd fsad-pbl
-
-# Install dependencies for both server and client in one step:
-npm run install:all
-```
-
-*(Alternatively, you can run `npm install --prefix server && npm install --prefix client`)*
-
-### 5.3 Environment Configuration
-Copy the `.env.example` template to `.env` in the repository root:
-
-```bash
-cp .env.example .env
-```
-
-Configure the environment variables according to your local setup:
-
-| Variable | Description | Default / Example |
-| :--- | :--- | :--- |
-| `NODE_ENV` | Application environment (`development`, `production`, `test`) | `development` |
-| `PORT` | Port for the Express backend server | `5000` |
-| `CLIENT_URL` | Origin of the frontend client for CORS configuration | `http://localhost:5173` |
-| `MONGODB_URI`| Connection URI for MongoDB (use `127.0.0.1` locally) | `mongodb://127.0.0.1:27017/researchforge` |
-| `JWT_SECRET` | Secret key used to sign and verify session tokens | *(Generate a random 64-char string)* |
-| `JWT_EXPIRES_IN` | Token expiration period | `1d` |
-| `AUTH_COOKIE_NAME`| Name of the session cookie | `rf_token` |
-| `CROSSREF_MAILTO` | Contact email for the Crossref polite API pool | `scholar@institution.edu` |
-
-> **Security Note:** In production, generate a secure random secret using:
-> ```bash
-> node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
-> ```
-
-### 5.4 Starting MongoDB
-Ensure your MongoDB service is running before starting the backend:
-
-```bash
-# macOS (Homebrew)
-brew services start mongodb/brew/mongodb-community
-
-# Linux (systemd)
-sudo systemctl start mongod
-
-# Direct binary
-mongod --dbpath /data/db
-```
-
-### 5.5 Starting the Development Environment
-Run both backend and frontend development servers concurrently with a single command from the project root:
-
-```bash
-npm run dev
-```
-
-- **Frontend Client**: [http://localhost:5173](http://localhost:5173)
-- **Backend API Server**: [http://localhost:5000](http://localhost:5000)
-- **API Health Check**: [http://localhost:5000/api/health](http://localhost:5000/api/health)
+- **Node.js**: Version 22 LTS or newer recommended (uses ES Modules and built-in `node:test`).
+- **npm**: Included with Node.js (npm 10+ recommended).
+- **MongoDB**: A running local `mongod` instance or an accessible MongoDB connection URI.
+- **Optional External Credentials**:
+  - `GEMINI_API_KEY`: Required only if you want to generate semantic embeddings and run semantic search / semantic graph edges. The rest of the application starts and operates without it.
+  - `CROSSREF_MAILTO`: Optional contact email recommended for Crossref API polite-pool requests.
 
 ---
 
-## 6. Testing & Quality Assurance
+## 6. Installation and Setup
 
-ResearchForge maintains high test coverage across both the backend and frontend.
+1. **Clone the repository**
 
-### 6.1 Running All Tests
-To execute both test suites sequentially:
-```bash
-npm test
-```
+   ```bash
+   git clone https://github.com/Abhi-A-S/fsad-pbl.git
+   cd fsad-pbl
+   ```
 
-### 6.2 Running Backend Tests
-The backend test suite uses Node.js's native test runner (`node:test`) and `mongodb-memory-server` to run fully isolated unit and integration tests:
-```bash
-npm run test:server
-# Or directly from server directory:
-npm test --prefix server
-```
+2. **Install dependencies for both `server` and `client`**
 
-### 6.3 Running Frontend Tests
-The frontend test suite uses Vitest, React Testing Library, and jsdom to verify component rendering, user interactions, and state flows:
-```bash
-npm run test:client
-# Or directly from client directory:
-npm test --prefix client
-```
+   ```bash
+   npm run install:all
+   ```
 
-### 6.4 Production Build
-Verify that the React frontend builds cleanly for production deployment:
-```bash
-npm run build
-```
+3. **Create your `.env` file from the template**
 
----
+   ```bash
+   cp .env.example .env
+   ```
 
-## 7. Main API Endpoints
+4. **Configure environment variables in `.env`**
 
-### Authentication (`/api/auth`)
-| Method | Endpoint | Description | Auth Required |
-| :--- | :--- | :--- | :---: |
-| `POST` | `/api/auth/register` | Register a new user account | No |
-| `POST` | `/api/auth/login` | Authenticate credentials and set session cookie | No |
-| `GET` | `/api/auth/me` | Fetch currently authenticated user session | Yes |
-| `POST` | `/api/auth/logout` | Invalidate and clear session cookie | Yes |
+   Update at least `MONGODB_URI` (if not using local default `mongodb://127.0.0.1:27017/researchforge`) and `JWT_SECRET` (generate a strong random secret for non-local use):
 
-### Publications (`/api/papers`)
-| Method | Endpoint | Description | Auth Required |
-| :--- | :--- | :--- | :---: |
-| `GET` | `/api/papers/lookup` | Resolve metadata by DOI via Crossref with OpenAlex automated enrichment (`?doi=...`) | Yes |
-| `GET` | `/api/papers/:id/enrich-suggestions` | Retrieve OpenAlex metadata enrichment suggestions for an existing paper (`?openAlexId=...`) | Yes |
-| `POST` | `/api/papers` | Save a new publication record to user library | Yes |
-| `GET` | `/api/papers` | List user publications with database pagination | Yes |
-| `GET` | `/api/papers/search` | Search user library by keyword with pagination | Yes |
-| `GET` | `/api/papers/:id` | Retrieve a publication by ID | Yes |
-| `PUT` | `/api/papers/:id` | Update publication metadata | Yes |
-| `DELETE`| `/api/papers/:id` | Delete publication and cascade remove from collections | Yes |
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+   ```
 
-### Collections (`/api/collections`)
-| Method | Endpoint | Description | Auth Required |
-| :--- | :--- | :--- | :---: |
-| `GET` | `/api/collections` | List all collections belonging to authenticated user | Yes |
-| `POST` | `/api/collections` | Create a new research collection | Yes |
-| `POST` | `/api/collections/:id/papers` | Add a publication to a collection | Yes |
-| `DELETE`| `/api/collections/:id/papers/:paperId` | Remove a publication from a collection | Yes |
+   Optionally add `GEMINI_API_KEY` and `CROSSREF_MAILTO`.
 
-### Health Check (`/api/health`)
-| Method | Endpoint | Description | Auth Required |
-| :--- | :--- | :--- | :---: |
-| `GET` | `/api/health` | Service uptime and status check | No |
+5. **Start MongoDB**
+
+   Ensure your local MongoDB daemon is running (for example on Linux systemd, macOS Homebrew, or directly via `mongod`), or point `MONGODB_URI` to an accessible MongoDB instance.
+
+6. **Start the development environment**
+
+   ```bash
+   npm run dev
+   ```
+
+   - Frontend client: `http://localhost:5173`
+   - Backend API: `http://localhost:5000`
+   - Health check: `http://localhost:5000/api/health`
 
 ---
 
-## 8. Current Scope & Future Roadmap
+## 7. Environment Variables
 
-### Current Scope (Extended MVP)
-- **Single-User Libraries**: Research libraries and collections are strictly isolated to the owning user; collaborative team sharing is deferred to future phases.
-- **Bibliographic Ingestion & Enrichment**: Supports primary Crossref DOI metadata lookup, automatic secondary OpenAlex enrichment for missing fields (abstracts, venue, dates), manual entry without DOI, and manual inline OpenAlex enrichment on existing library papers with candidate disambiguation and non-destructive diff reviews.
-- **Document Management**: Document attachments and PDF viewing are planned for future phases.
-- **External Citations**: Citation graphs and reference tracking are pending sidecar microservices.
+All supported variables are defined in `.env.example` and loaded by `server/src/config/env.js`:
 
-### Future Roadmap
-1. **Collaborative Workspaces & RBAC**: Shared research dossiers with Owner, Editor, and Viewer permissions.
-2. **Document Management & PDF Viewer**: In-browser PDF viewing, full-text parsing, and highlight extraction.
-3. **Scholarly Annotations**: Threaded margin notes, rich-text commentary, and markdown synthesis.
-4. **Python AI/NLP Sidecar Service**: Semantic vector search, automated literature summarisation, and citation network visualization.
+| Variable | Required | Default | Description |
+| :--- | :---: | :--- | :--- |
+| `NODE_ENV` | No | `development` | Runtime mode (`development`, `production`, or `test`). |
+| `PORT` | No | `5000` | TCP port for the Express API server. |
+| `CLIENT_URL` | No | `http://localhost:5173` | Allowed frontend origin for CORS (`credentials: true`). |
+| `MONGODB_URI` | Yes (non-default DB) | `mongodb://127.0.0.1:27017/researchforge` | MongoDB connection string. Use `127.0.0.1` locally to avoid IPv6 resolution issues. |
+| `JWT_SECRET` | Yes (production) | Dev-only fallback | Secret key used to sign and verify JWT authentication tokens. Replace the template placeholder before deploying. |
+| `JWT_EXPIRES_IN` | No | `1d` | Token lifetime accepted by `jsonwebtoken` (e.g., `1d`, `7d`, `2h`). |
+| `AUTH_COOKIE_NAME` | No | `rf_token` | Name of the `HttpOnly` session cookie. |
+| `CROSSREF_MAILTO` | No | `""` | Contact email sent in Crossref polite-pool requests; omitted if blank or invalid. |
+| `GEMINI_API_KEY` | No (required for embeddings) | `""` | Google Gemini API key (free tier supported) used by semantic embedding generation and semantic search queries. |
+| `EMBEDDING_PROVIDER` | No | `gemini` | Embedding provider identifier (`gemini` is currently supported). |
+| `EMBEDDING_MODEL` | No | `gemini-embedding-001` | Gemini embedding model identifier. |
+| `EMBEDDING_DIMENSIONS` | No | `768` | Output embedding vector dimensions (`1..3072`). |
+| `EMBEDDING_TIMEOUT_MS` | No | `25000` | Outbound embedding API request timeout in ms (`1000..59999`). |
+| `EMBEDDING_WORKER_ENABLED` | No | `true` in `development`, `false` in `test`/`production` | Enables the in-process background embedding worker. |
+| `EMBEDDING_WORKER_POLL_MS` | No | `5000` | Worker polling interval in ms when idle (`>= 100`). |
+| `EMBEDDING_WORKER_RECONCILE_MS` | No | `900000` | Periodic reconciliation and orphan-cleanup interval in ms (`>= 1000`). |
+| `EMBEDDING_WORKER_CONCURRENCY` | No | `1` | Single-process embedding worker concurrency (`1..3`). |
 
 ---
 
-## 9. License
+## 8. Available Commands
 
-This project is licensed under the Apache License 2.0. See the [LICENSE](LICENSE) file for details.
+Run these commands from the repository root (`fsad-pbl/`):
+
+| Command | Description |
+| :--- | :--- |
+| `npm run install:all` | Install dependencies in both `server/` and `client/`. |
+| `npm run setup` | Alias for `npm run install:all`. |
+| `npm run dev` | Start both Express (`5000`) and Vite (`5173`) concurrently via `scripts/dev.js`. |
+| `npm test` | Run backend tests followed by frontend tests (`test:server && test:client`). |
+| `npm run test:server` | Run the backend `node --test` suite (`server/`). |
+| `npm run test:client` | Run the frontend Vitest suite (`client/`). |
+| `npm run build` | Build the production React bundle in `client/dist/`. |
+
+Additional package-level scripts:
+- `npm start --prefix server` — Start the Express server (`node src/server.js`).
+- `npm run preview --prefix client` — Preview the built frontend bundle locally.
+- `npm run test:watch --prefix client` — Run Vitest in interactive watch mode.
+
+---
+
+## 9. Current Project Status and Limitations
+
+ResearchForge is an active academic full-stack project with working authentication, DOI/manual paper ingestion, OpenAlex metadata enrichment, keyword and Gemini-backed semantic search, collections, topics, citation extraction/management, and a Cytoscape knowledge graph.
+
+Current scope boundaries and limitations:
+- **Single-User Libraries**: Every library, collection, topic, and graph query is strictly isolated to the owning user. Multi-user collaboration, shared workspaces, and role-based access control (RBAC) are **not** implemented.
+- **No PDF Storage or Viewing**: Papers store bibliographic metadata and external links rather than uploaded PDF files or in-browser PDF annotations.
+- **Semantic Search Availability**: Semantic search and semantic graph links require a valid `GEMINI_API_KEY` and completed background embeddings.
+- **Development Status**: Built and verified as an academic project using automated tests and local development verification; it has not undergone production deployment hardening, security penetration testing, or hosted load testing.
+
+---
+
+## 10. Future Improvements
+
+Potential areas for future exploration (not committed roadmap items; architecture and technology choices may be revisited as requirements evolve):
+- Shared team workspaces with role-based permissions.
+- PDF ingestion, viewing, and structured annotation workflows.
+- Expanded automated metadata/citation providers and optional auxiliary processing services if specialized NLP/PDF workloads outgrow Node.js.
+
+---
+
+## 11. License
+
+This project is licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) for the full license text.
